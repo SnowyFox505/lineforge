@@ -152,3 +152,31 @@ describe('train operation', () => {
     expect(laps).toBeGreaterThanOrEqual(2)
   })
 })
+
+describe('trains chosen by the player', () => {
+  const build = (count: number, ring = false) => {
+    let d = city()
+    const ids = ['p', 'q', 'r', 's', 'u']
+    ids.forEach((id, i) => (d = station(d, id, 20 + i * 28, ring && i % 2 ? 60 : 30)))
+    d = line(d, 'L', 'sbahn', ids)
+    if (ring) d = closeRing(d, 'L')!
+    d.lines.L.trains = count
+    return new Sim(buildNetwork3D(d))
+  }
+
+  for (const ring of [false, true]) {
+    it(`runs the full number on a ${ring ? 'ring' : 'line'} without trains pushing into each other`, () => {
+      const sim = build(8, ring)
+      const n = sim.trains.length
+      expect(n).toBeGreaterThanOrEqual(4)
+      for (let t = 0; t < 1500; t += 1) sim.update(1)
+      expect(sim.forced).toBe(0)
+      expect(sim.trains.length).toBe(n)
+    })
+  }
+
+  it('uses the chosen number', () => {
+    expect(build(1).trains).toHaveLength(1)
+    expect(build(3).trains).toHaveLength(3)
+  })
+})

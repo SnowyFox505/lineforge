@@ -122,6 +122,7 @@ export const STATION_LOOKS: LookInfo[] = [
   { id: 'tonne', label: 'Betontonne', hint: 'Flaches Tonnengewölbe aus Beton' },
   { id: 'zelt', label: 'Zeltdach', hint: 'Leichte Zeltdächer auf Masten' },
   { id: 'landhalt', label: 'Haltepunkt', hint: 'Kleines Backsteinhaus mit langem Bahnsteigdach' },
+  { id: 'offen', label: 'Ohne Gebäude', hint: 'Offene Bahnsteige, das Dach wählst du selbst' },
 ]
 
 /** Look of a station: its own choice, else a sensible one for its type. */

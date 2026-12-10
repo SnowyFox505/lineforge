@@ -185,7 +185,7 @@ export function StationGlyph({ type, size = 30 }: { type: StationType; size?: nu
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
       {type === 'standard' && <circle cx={c} cy={c} r={size * 0.2} fill="#fff" stroke="#0b0f15" strokeWidth={size * 0.09} />}
-      {type === 'interchange' && <circle cx={c} cy={c} r={size * 0.3} fill="#fff" stroke="#0b0f15" strokeWidth={size * 0.13} />}
+      {type === 'interchange' && <rect x={c - size * 0.29} y={c - size * 0.29} width={size * 0.58} height={size * 0.58} rx={size * 0.2} fill="#fff" stroke="#0b0f15" strokeWidth={size * 0.13} />}
       {type === 'tramstop' && <rect x={c - size * 0.2} y={c - size * 0.2} width={size * 0.4} height={size * 0.4} rx={size * 0.1} fill="#fff" stroke="#0b0f15" strokeWidth={size * 0.09} />}
       {type === 'hauptbahnhof' && (
         <g>

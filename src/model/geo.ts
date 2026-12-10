@@ -413,6 +413,9 @@ export function migrateGeo(doc: CityDoc): CityDoc {
 
 // ---- shared corridors -----------------------------------------------------------------
 
+/** how far (cells) a line takes to swing out of a shared stretch */
+const BLEND = 7
+
 /**
  * Lines that run side by side on the same stretch are recognised by closeness: where a curve stays within `eps` cells of
  * an earlier curve (running the same way, for at least `minRun` samples) it takes over the samples of that curve.
@@ -455,12 +458,12 @@ export function mergeCorridors(curves: Record<string, Pt[]>, eps = 0.35, minRun 
       }
       return best
     })
-    const res: Pt[] = []
+    // the shared stretches first: points [i, j] of this line follow points a..b of an earlier one
+    const runs: { i: number; j: number; ref: Pt[]; a: number; b: number; sign: number }[] = []
     let i = 0
     while (i < c.length) {
       const first = m[i]
       if (!first) {
-        res.push(c[i])
         i++
         continue
       }
@@ -494,14 +497,44 @@ export function mergeCorridors(curves: Record<string, Pt[]>, eps = 0.35, minRun 
         crossing = left > 0.2 && right > 0.2
       }
       if (j - i + 1 >= minRun && sign !== 0 && !crossing) {
-        const ref = out[first.r]
-        const a = first.j
-        const b = (m[j] as { r: string; j: number }).j
-        for (let k = a; sign > 0 ? k <= b : k >= b; k += sign) res.push(ref[k])
-      } else {
-        for (let k = i; k <= j; k++) res.push(c[k])
+        runs.push({ i, j, ref: out[first.r], a: first.j, b: (m[j] as { r: string; j: number }).j, sign })
       }
       i = j + 1
+    }
+    // Where a line leaves (or joins) the shared stretch it does not jump sideways: the difference to the other line fades out
+    // over BLEND cells of its own way, so the two part in a smooth curve.
+    const shared = new Set<number>()
+    for (const r of runs) for (let k = r.i; k <= r.j; k++) shared.add(k)
+    const shift = c.map(() => ({ x: 0, y: 0 }))
+    const fade = (from: number, step: 1 | -1, to: Pt) => {
+      const dx = to.x - c[from].x
+      const dy = to.y - c[from].y
+      let s = 0
+      for (let k = from + step; k >= 0 && k < c.length && !shared.has(k); k += step) {
+        s += dist(c[k], c[k - step])
+        if (s >= BLEND) break
+        const t = 1 - s / BLEND
+        const w = t * t * (3 - 2 * t)
+        shift[k].x += dx * w
+        shift[k].y += dy * w
+      }
+    }
+    for (const r of runs) {
+      fade(r.i, -1, r.ref[r.a])
+      fade(r.j, 1, r.ref[r.b])
+    }
+    const res: Pt[] = []
+    let next = 0
+    for (let k = 0; k < c.length; ) {
+      const r = runs[next]
+      if (r && k === r.i) {
+        for (let q = r.a; r.sign > 0 ? q <= r.b : q >= r.b; q += r.sign) res.push(r.ref[q])
+        k = r.j + 1
+        next++
+      } else {
+        res.push({ x: c[k].x + shift[k].x, y: c[k].y + shift[k].y })
+        k++
+      }
     }
     const clean: Pt[] = []
     for (const p of res) if (!clean.length || dist(clean[clean.length - 1], p) > 1e-4) clean.push(p)

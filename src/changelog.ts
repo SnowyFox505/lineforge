@@ -28,6 +28,55 @@ export interface Release {
  */
 export const RELEASES: Release[] = [
   {
+    version: '0.41.0',
+    date: '2026-12-10',
+    headline: 'Eure Wünsche: Züge je Linie, Einwohner, neue Umsteigebahnhöfe und mehr',
+    changes: [
+      {
+        title: 'Züge und Takt je Linie',
+        what: 'Du bestimmst selbst, wie viele Züge auf einer Linie fahren. Darunter steht, wie oft dann einer kommt.',
+        how: 'Werkzeug „Linie“, Linie wählen, bei „Züge“ auf Plus oder Minus tippen. „Automatisch“ überlässt die Zahl wieder dem Spiel.',
+        benefit: 'Wichtige Linien fahren dichter, ruhige Linien seltener.',
+      },
+      {
+        title: 'Einwohner je Bezirk und Vorort',
+        what: 'Jeder Bezirk und Vorort hat eine Einwohnerzahl, zuerst aus der Fläche geschätzt. Auf das Spiel wirkt sie sich noch nicht aus.',
+        how: 'Im Kreativmodus unter „Gebiete“ den Bezirk wählen und die Zahl mit Plus, Minus oder durch Eintippen ändern.',
+        benefit: 'Du siehst, wie groß deine Stadt ist, und kannst sie so planen, wie du sie dir vorstellst.',
+      },
+      {
+        title: 'Umsteigebahnhöfe als abgerundetes Viereck',
+        what: 'Bahnhöfe mit mehreren Linien sehen jetzt aus wie auf gedruckten Netzplänen. Fahren die Linien nebeneinander, reicht das Zeichen über alle.',
+        how: 'Passiert von selbst.',
+        benefit: 'Umstiege erkennst du auf einen Blick.',
+      },
+      {
+        title: 'Menü wegklappen',
+        what: 'Das untere Werkzeugmenü lässt sich ausblenden. Das gewählte Werkzeug bleibt aktiv.',
+        how: 'Knopf links über dem Menü tippen. Zurück holst du es mit dem Knopf oben rechts.',
+        benefit: 'Beim Zeichnen ist nichts mehr im Weg.',
+      },
+      {
+        title: 'Bahnhöfe ohne Gebäude, mit Dach nach Wahl',
+        what: 'Neben den Gebäudearten gibt es „Ohne Gebäude“: offene Bahnsteige, bei denen du das Dach selbst wählst.',
+        how: 'In 3D den Bahnhof antippen, bei der Bahnhofsart „Ohne Gebäude“ wählen und darunter das Dach.',
+        benefit: 'Mehr Freiheit beim Aussehen deiner Bahnhöfe.',
+      },
+      {
+        title: 'Weiche Trennung von Linien',
+        what: 'Wo sich zwei nebeneinander laufende Linien trennen, gab es eine eckige Stufe. Jetzt schwenken sie in einer Kurve auseinander.',
+        how: 'Passiert von selbst, auch bei bestehenden Städten.',
+        benefit: 'Karte und 3D-Strecken sehen sauberer aus.',
+      },
+      {
+        title: 'Neue Fläche schneller anlegen',
+        what: 'Der Knopf für eine neue Fläche oder einen neuen Landkreis steht jetzt ganz vorne.',
+        how: 'Unter „Gebiete“ direkt tippen.',
+        benefit: 'Kein Wischen mehr bis ans Ende der Liste.',
+      },
+    ],
+  },
+  {
     version: '0.40.0',
     date: '2026-11-23',
     headline: 'Hinweis bei Verbindungsverlust und längere Offline-Animation',

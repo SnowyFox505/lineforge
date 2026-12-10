@@ -4,7 +4,7 @@ import { PLANE_POINTS } from '../plan/glyphs'
 
 const FONT = "'Space Grotesk Variable', system-ui, sans-serif"
 
-/** Draw a station symbol on a 2D canvas. r is the base radius in px, k an optional pop-in scale. */
+/** Draw a station symbol on a 2D canvas. r is the base radius in px, k an optional pop-in scale, `across` how an interchange lies over its lines. */
 export function drawStation(
   ctx: CanvasRenderingContext2D,
   type: StationType,
@@ -13,6 +13,7 @@ export function drawStation(
   r: number,
   selected = false,
   k = 1,
+  across?: { angle: number; span: number },
 ) {
   if (k <= 0.01) return
   ctx.save()
@@ -54,16 +55,23 @@ export function drawStation(
       ctx.shadowColor = 'transparent'
       ctx.stroke()
       break
-    case 'interchange':
+    case 'interchange': {
+      // a rounded square like on printed network plans; where the lines run side by side it stretches across all of them
+      const d = r * 1.3
+      const w = d + (across?.span ?? 0) / 2
       ctx.fillStyle = '#fff'
       ctx.strokeStyle = ink
       ctx.lineWidth = Math.max(2, r * 0.5)
+      ctx.save()
+      ctx.rotate(across?.angle ?? 0)
       ctx.beginPath()
-      ctx.arc(0, 0, r * 1.45, 0, Math.PI * 2)
+      ctx.roundRect(-w, -d, w * 2, d * 2, d * 0.7)
       ctx.fill()
       ctx.shadowColor = 'transparent'
       ctx.stroke()
+      ctx.restore()
       break
+    }
     case 'tramstop': {
       // a small rounded square: the stop of a tram
       const d = r * 1.05

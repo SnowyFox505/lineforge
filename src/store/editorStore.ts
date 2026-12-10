@@ -1,3 +1,4 @@
+import { POPULATION_MAX } from '../model/population'
 import { produce, setAutoFreeze } from 'immer'
 import { create } from 'zustand'
 import { LINE_COLORS, OPERATORS } from '../model/constants'
@@ -180,6 +181,8 @@ interface EditorState {
   setZoneStreet: (id: number, patch: { style?: StreetStyle; seed?: number }) => void
   /** A new random number for the street layout of the area: the same style, a different town */
   rerollZoneStreet: (id: number) => void
+  /** Inhabitants of a district or suburb; undefined = estimate them from the area again */
+  setZonePopulation: (id: number, population: number | undefined) => void
   removeZone: (id: number) => void
   setActiveZone: (kind: ZoneKind, id: number) => void
   setPickZone: (on: boolean) => void
@@ -673,6 +676,10 @@ export const useEditor = create<EditorState>((set, get) => {
       const zone: Zone = { id, kind, name }
       set({ doc: { ...doc, zones: [...zones, zone], nameQueues }, activeZone: { ...get().activeZone, [kind]: id } })
       return id
+    },
+    setZonePopulation: (id, population) => {
+      const { doc } = get()
+      commit({ ...doc, zones: (doc.zones ?? []).map((z) => (z.id === id ? { ...z, population: population === undefined ? undefined : Math.max(0, Math.min(POPULATION_MAX, Math.round(population))) } : z)) })
     },
     renameZone: (id, name) => {
       const { doc } = get()

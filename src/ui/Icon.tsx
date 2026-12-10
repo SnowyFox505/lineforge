@@ -2,6 +2,8 @@ import type { ReactNode } from 'react'
 import { planePath } from '../plan/glyphs'
 
 const PATHS: Record<string, ReactNode> = {
+  foldDown: <path d="m6 8 6 6 6-6M5 19h14" />,
+  unfold: <path d="m6 15 6-6 6 6M5 20h14" />,
   move: <path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3" />,
   drop: <path d="M12 3.5c3.5 4.2 6 7.2 6 10.2a6 6 0 0 1-12 0c0-3 2.5-6 6-10.2z" />,
   leaf: <path d="M5 19c0-8 5-13 14-14 0 9-5 14-13 14M5 19c3-4 6-7 10-9" />,

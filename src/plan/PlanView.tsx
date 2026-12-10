@@ -76,7 +76,7 @@ function markerRadius(type: StationType) {
 function Symbol({ type, x, y, ink, fill }: { type: StationType; x: number; y: number; ink: string; fill: string }) {
   switch (type) {
     case 'interchange':
-      return <circle cx={x} cy={y} r={11} fill={fill} stroke={ink} strokeWidth={4.5} />
+      return <rect x={x - 11} y={y - 11} width={22} height={22} rx={7.5} fill={fill} stroke={ink} strokeWidth={4.5} />
     case 'tramstop':
       return <rect x={x - 6.5} y={y - 6.5} width={13} height={13} rx={3.5} fill={fill} stroke={ink} strokeWidth={3.5} />
     case 'hauptbahnhof':

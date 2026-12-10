@@ -64,6 +64,29 @@ export function buildLegs(stopCount: number, loop = false): Leg[] {
   return legs
 }
 
+/** Most trains a line can take: one platform each is needed, and some have to stay free to move on to. */
+export function maxTrains(stopCount: number, loop = false): number {
+  // a ring's first station is listed twice, and all its trains share one direction: one platform fewer
+  return Math.max(1, Math.min(8, stopCount - (loop ? 2 : 1)))
+}
+
+/** How long a train needs to come round once, in seconds of play (= minutes of game time), without waiting. */
+export function roundTrip(ln: LineNet): number {
+  const legs = buildLegs(ln.stops.length, !!ln.line.loop)
+  const speed = vehicleFor(ln.line.operator, ln.line.vehicle).speed * (ln.line.express ? EXPRESS_SPEED : 1)
+  return legs.reduce((sum, leg, i) => {
+    const next = legs[(i + 1) % legs.length]
+    const dwell = next.dir !== leg.dir ? DWELL_TERMINAL : DWELL
+    return sum + Math.max(2.6, Math.abs(ln.stops[leg.to].d - ln.stops[leg.from].d) / speed + 1.8) + dwell
+  }, 0)
+}
+
+/** How many trains run on a line: the player's choice, else one or two by its length. */
+export function trainCount(ln: LineNet, auto = 2): number {
+  if (ln.line.trains) return Math.min(ln.line.trains, maxTrains(ln.stops.length, !!ln.line.loop))
+  return Math.min(auto, Math.max(1, Math.floor(ln.total / 70) + 1))
+}
+
 export class Sim {
   trains: SimTrain[] = []
   occ = new Map<string, string>()
@@ -79,7 +102,7 @@ export class Sim {
       if (ln.stops.length < 2) continue
       const spec = vehicleFor(ln.line.operator, ln.line.vehicle)
       const legs = buildLegs(ln.stops.length, !!ln.line.loop)
-      const count = Math.min(maxPerLine, Math.max(1, Math.floor(ln.total / 70) + 1))
+      const count = trainCount(ln, maxPerLine)
       for (let i = 0; i < count; i++) {
         const tr: SimTrain = {
           id: `${ln.line.id}#${i}`,

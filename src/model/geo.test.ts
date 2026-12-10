@@ -251,3 +251,13 @@ describe('geo: bundles', () => {
     void apart
   })
 })
+
+describe('mergeCorridors where two lines part', () => {
+  it('swings the line out of the shared stretch instead of jumping sideways', () => {
+    const along = Array.from({ length: 41 }, (_, i) => ({ x: i * 0.5, y: 0 }))
+    // runs beside the first one, then bends away gently
+    const other = Array.from({ length: 81 }, (_, i) => ({ x: i * 0.5, y: 0.1 + Math.max(0, i * 0.5 - 12) * 0.15 }))
+    const { b } = mergeCorridors({ a: along, b: other }, 1)
+    for (let i = 1; i < b.length; i++) expect(Math.hypot(b[i].x - b[i - 1].x, b[i].y - b[i - 1].y)).toBeLessThan(0.75)
+  })
+})

@@ -240,6 +240,8 @@ export default function Editor() {
   const asking = useEditor((s) => s.outsideAsk.length > 0)
   const [settings, setSettings] = useState(false)
   const [timeOpen, setTimeOpen] = useState(false)
+  // the tool menu can be put away so it is not in the way while drawing; the picked tool stays active
+  const [folded, setFolded] = useState(false)
   // load the station editor (and three.js) on first use, keep it mounted for its exit animation
   const [editorLoaded, setEditorLoaded] = useState(false)
   useEffect(() => {
@@ -279,13 +281,26 @@ export default function Editor() {
         <TimeDial onClose={() => setTimeOpen(false)} />
       ) : (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col gap-3 px-3 pb-[calc(12px+var(--safe-bottom))]">
-          {tab === 'map' && (
+          {tab === 'map' && !folded && (
             <FadingDock>
-              <ToolDock />
+              <ToolDock onFold={() => setFolded(true)} />
             </FadingDock>
           )}
           <TabPill />
         </div>
+      )}
+
+      {tab === 'map' && folded && !shrinking && !asking && !timeOpen && (
+        <motion.button
+          layoutId="dockFold"
+          transition={spring}
+          onClick={() => setFolded(false)}
+          aria-label="Menü einblenden"
+          title="Menü einblenden"
+          className="glass absolute right-3 top-[calc(70px+var(--safe-top))] z-20 grid h-12 w-12 place-items-center rounded-full active:scale-90"
+        >
+          <Icon name="unfold" size={22} />
+        </motion.button>
       )}
 
       <SettingsSheet open={settings} onClose={() => setSettings(false)} />

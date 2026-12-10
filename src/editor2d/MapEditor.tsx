@@ -13,6 +13,7 @@ import { useTheme, getAccent } from '../ui/theme'
 import { penActive, pointerRole, usePen } from '../ui/pen'
 import { useZoneLook } from './zoneLook'
 import { drawStation } from './drawStation'
+import { interchangeShape } from './interchangeShape'
 import { ownRuns, shownColor } from '../model/branchLook'
 import { buildZoneGfx, drawZoneLabels, ZONE_STYLE } from './zoneGfx'
 import { stationLabel } from '../model/outside'
@@ -145,6 +146,15 @@ export default function MapEditor({ insets }: { insets: Insets }) {
   const countyGfx = useMemo(() => buildCountyGfx({ ...doc, countyGrid: deferredCounties }), [deferredCounties, doc.counties, doc.size]) // eslint-disable-line react-hooks/exhaustive-deps
   const linePaths = useMemo(() => layoutLines(doc, 0.82, { source: 'geo', smooth: 10 }), [doc.lines, doc.stations]) // eslint-disable-line react-hooks/exhaustive-deps
   const types = useMemo(() => effectiveTypes(doc), [doc])
+  const shapes = useMemo(() => {
+    const out: Record<string, NonNullable<ReturnType<typeof interchangeShape>>> = {}
+    for (const id in doc.stations) {
+      if (types[id] !== 'interchange') continue
+      const shape = interchangeShape(doc, linePaths, id)
+      if (shape) out[id] = shape
+    }
+    return out
+  }, [doc, linePaths, types])
   const bridges = useMemo(() => {
     const sample = makeSampler(terrainPaths.field, doc.size)
     const out: Record<string, ReturnType<typeof findBridges>> = {}
@@ -575,7 +585,8 @@ export default function MapEditor({ insets }: { insets: Insets }) {
         ctx.lineWidth = 2
         ctx.stroke()
       }
-      drawStation(ctx, types[st.id] ?? st.type, px, py, r, st.id === selectedStationId, k)
+      const across = shapes[st.id]
+      drawStation(ctx, types[st.id] ?? st.type, px + (across?.shift.x ?? 0) * s, py + (across?.shift.y ?? 0) * s, r, st.id === selectedStationId, k, across && { angle: across.angle, span: across.span * s })
       if (s >= 3 && k > 0.8 && labelHolder(doc, st.id) === st.id) {
         const label = stationLabel(st)
         const fs = Math.round(Math.min(15, Math.max(11, 9 + s * 0.4)))
@@ -695,7 +706,7 @@ export default function MapEditor({ insets }: { insets: Insets }) {
       cancelAnimationFrame(raf.current)
       raf.current = requestAnimationFrame(draw)
     }
-  }, [doc, terrainPaths, zoneGfx, countyGfx, linePaths, types, bridges, selectedStationId, selectedWaypoint, selectedLeg, selectedPoiId, selectedWaterId, activeLineId, tool, brush, fit, accent, scheme, zoneWeight, zoneOutline, shrinkTo])
+  }, [doc, terrainPaths, zoneGfx, countyGfx, linePaths, types, shapes, bridges, selectedStationId, selectedWaypoint, selectedLeg, selectedPoiId, selectedWaterId, activeLineId, tool, brush, fit, accent, scheme, zoneWeight, zoneOutline, shrinkTo])
 
   /** Remember where the player is looking (zoom and the cell in the middle of the free area) */
   const rememberView = useCallback(() => {

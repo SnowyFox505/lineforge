@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { OPERATORS, STATION_TYPES } from '../model/constants'
 import { STREET_STYLES } from '../editor2d/streets'
 import { branchIsBare } from '../model/lineKinds'
@@ -12,7 +12,10 @@ import { allowedKinds, namedWaters, WATER_LABEL } from '../model/waters'
 import { BUILD_TYPES, stationTypeAt } from '../model/stationType'
 import { effectiveTypes } from '../plan/glyphs'
 import { poiModel, poiRadius, poiStations, poisServedBy, POI_MODELS, POI_RADIUS_MAX, POI_RADIUS_MIN, stationsInReach } from '../model/poi'
-import type { OperatorId, PoiKind, ZoneKind } from '../model/types'
+import type { OperatorId, PoiKind, Zone, ZoneKind } from '../model/types'
+import { POPULATION_MAX, populationOf, populationStep } from '../model/population'
+import { netFor } from '../sim/world'
+import { maxTrains, roundTrip, trainCount } from '../view3d/trainSim'
 import { useEditor } from '../store/editorStore'
 import { groupOf } from '../store/editorStore'
 import type { Tool, ToolGroup } from '../store/editorStore'
@@ -231,6 +234,71 @@ function LinkPanel() {
   )
 }
 
+function Counter({ label, onLess, onMore, children }: { label: string; onLess?: () => void; onMore?: () => void; children: React.ReactNode }) {
+  return (
+    <div className="flex shrink-0 items-center rounded-xl bg-white/6 text-sm font-bold" role="group" aria-label={label}>
+      <button className="grid h-9 w-9 place-items-center disabled:opacity-30" disabled={!onLess} onClick={onLess} aria-label={`${label}: weniger`}>
+        −
+      </button>
+      {children}
+      <button className="grid h-9 w-9 place-items-center disabled:opacity-30" disabled={!onMore} onClick={onMore} aria-label={`${label}: mehr`}>
+        +
+      </button>
+    </div>
+  )
+}
+
+/** How many trains run on the line, and how often one comes because of that. */
+function TrainsRow({ lineId }: { lineId: string }) {
+  const doc = useEditor((s) => s.doc)
+  const updateLine = useEditor((s) => s.updateLine)
+  const line = doc.lines[lineId]
+  const ln = useMemo(() => netFor(doc).lines.find((l) => l.line.id === lineId), [doc, lineId])
+  if (!line || !ln || ln.stops.length < 2) return null
+  const count = trainCount(ln)
+  const max = maxTrains(ln.stops.length, !!line.loop)
+  const every = Math.max(1, Math.round(roundTrip(ln) / count))
+  return (
+    <div>
+      <div className="eyebrow mb-1">Züge</div>
+      <div className="flex items-center gap-2">
+        <Counter label="Züge auf der Linie" onLess={count > 1 ? () => updateLine(lineId, { trains: count - 1 }) : undefined} onMore={count < max ? () => updateLine(lineId, { trains: count + 1 }) : undefined}>
+          <span className="w-6 text-center tabular-nums">{count}</span>
+        </Counter>
+        <p className="min-w-0 flex-1 text-xs leading-snug text-white/50">
+          Takt: etwa alle {every} Minuten Spielzeit.{count >= max ? ' Mehr Züge passen nicht auf die Strecke.' : ''}
+        </p>
+        <Chip active={!line.trains} onClick={() => updateLine(lineId, { trains: undefined })}>
+          Automatisch
+        </Chip>
+      </div>
+    </div>
+  )
+}
+
+/** Inhabitants of a district or suburb: estimated from its area until the player sets a number. */
+function PopulationRow({ zone }: { zone: Zone }) {
+  const doc = useEditor((s) => s.doc)
+  const set = useEditor((s) => s.setZonePopulation)
+  const n = populationOf(doc, zone)
+  const total = (doc.zones ?? []).reduce((sum, z) => sum + populationOf(doc, z), 0)
+  return (
+    <div>
+      <div className="eyebrow mb-1">Einwohner von {zone.name}</div>
+      <div className="flex items-center gap-2">
+        <Counter label="Einwohner" onLess={n > 0 ? () => set(zone.id, n - populationStep(n - 1)) : undefined} onMore={n < POPULATION_MAX ? () => set(zone.id, n + populationStep(n)) : undefined}>
+          <CommitInput value={n.toLocaleString('de-DE')} onCommit={(v) => /\d/.test(v) && set(zone.id, Number(v.replace(/\D/g, '')))} className="w-24 !py-1.5 text-center tabular-nums" />
+        </Counter>
+        <p className="min-w-0 flex-1 text-xs leading-snug text-white/50">{zone.population === undefined ? 'Aus der Fläche geschätzt.' : 'Von dir festgelegt.'}</p>
+        {zone.population !== undefined && (
+          <Chip onClick={() => set(zone.id, undefined)}>Schätzen</Chip>
+        )}
+      </div>
+      <p className="mt-1 text-xs text-white/50">Ganze Stadt: {total.toLocaleString('de-DE')} Einwohner.</p>
+    </div>
+  )
+}
+
 function LinePanel() {
   const doc = useEditor((s) => s.doc)
   const activeId = useEditor((s) => s.activeLineId)
@@ -324,6 +392,7 @@ function LinePanel() {
               </button>
             </div>
             <ColorPicker value={active.color} onChange={(color) => updateLine(active.id, { color })} />
+            {active.stations.length >= 2 && <TrainsRow lineId={active.id} />}
             {(VEHICLE_MODELS[active.operator]?.length ?? 0) > 1 && (
               <div>
                 <div className="eyebrow mb-1">Zug</div>
@@ -632,16 +701,16 @@ function ZonePanel({ kind }: { kind: ZoneKind }) {
       <div>
         <div className="eyebrow mb-2">{ZONE_PLURAL[kind]}</div>
         <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+          <Chip onClick={() => addZone(kind)}>
+            <Icon name="plus" size={16} />
+            {L.add}
+          </Chip>
           {zones.map((z) => (
             <Chip key={z.id} active={z.id === active} onClick={() => setActive(kind, z.id)}>
               <span className="h-3 w-3 rounded-full" style={{ background: style.fill }} />
               {z.name}
             </Chip>
           ))}
-          <Chip onClick={() => addZone(kind)}>
-            <Icon name="plus" size={16} />
-            {L.add}
-          </Chip>
         </div>
       </div>
       {current && (
@@ -658,6 +727,7 @@ function ZonePanel({ kind }: { kind: ZoneKind }) {
           </button>
         </div>
       )}
+      {current && (kind === 'city' || kind === 'suburb') && doc.mode !== 'normal' && <PopulationRow zone={current} />}
       {current && (kind === 'city' || kind === 'suburb') && (
         <div>
           <div className="eyebrow mb-2">Straßenbild von {current.name}</div>
@@ -707,6 +777,10 @@ function CountyPanel() {
         <Slider value={brush} min={2} max={24} onChange={setBrush} />
       </div>
       <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+        <Chip onClick={() => add()}>
+          <Icon name="plus" size={16} />
+          Neuer Landkreis
+        </Chip>
         {counties.map((c) => (
           <Chip
             key={c.id}
@@ -720,10 +794,6 @@ function CountyPanel() {
             {c.name}
           </Chip>
         ))}
-        <Chip onClick={() => add()}>
-          <Icon name="plus" size={16} />
-          Neuer Landkreis
-        </Chip>
         <Chip active={erase} onClick={() => setErase(!erase)}>
           <Icon name="eraser" size={16} />
           Radierer
@@ -887,7 +957,8 @@ function PoiPanel() {
   )
 }
 
-export default function ToolDock() {
+/** `onFold` puts the menu away; a button at the top right of the screen brings it back */
+export default function ToolDock({ onFold }: { onFold: () => void }) {
   const tool = useEditor((s) => s.tool)
   const setTool = useEditor((s) => s.setTool)
   const poiKind = useEditor((s) => s.poiKind)
@@ -1021,6 +1092,16 @@ export default function ToolDock() {
           })}
         </div>
       </div>
+      <motion.button
+        layoutId="dockFold"
+        transition={spring}
+        onClick={onFold}
+        aria-label="Menü ausblenden"
+        title="Menü ausblenden"
+        className="glass absolute -top-14 left-1 grid h-11 w-11 place-items-center rounded-full active:scale-90"
+      >
+        <Icon name="foldDown" size={20} />
+      </motion.button>
       <button
         onClick={requestFit}
         aria-label="Karte zentrieren"

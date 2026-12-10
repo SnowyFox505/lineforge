@@ -7,11 +7,11 @@ import { OPERATORS, STATION_TYPES } from '../model/constants'
 import { effectiveTypes } from '../plan/glyphs'
 import { HEIGHT_LABEL, lookOf, STATION_LOOKS, stationHeight, stationLift, UG_COVER } from '../model/profiles'
 import { RAIL } from '../model/scale'
-import { layoutStation, MAX_TRACKS, resolveDesign, stationOperators } from '../model/stationDesign'
+import { layoutStation, MAX_TRACKS, resolveDesign, ROOF_LABEL, stationOperators } from '../model/stationDesign'
 import StationHeightPicker from '../ui/StationHeightPicker'
 import { clusterByDirection, levelHeight, lineDirectionAtStation, MAX_LEVELS } from '../model/stationGroups'
 import type { CityDoc } from '../model/types'
-import type { OperatorId, PlatformLength, PlatformStyle, StationDesign } from '../model/types'
+import type { OperatorId, PlatformLength, PlatformStyle, RoofType, StationDesign } from '../model/types'
 import { useEditor } from '../store/editorStore'
 import Icon from '../ui/Icon'
 import { Segmented, spring } from '../ui/primitives'
@@ -181,6 +181,16 @@ function Panel({ id, level, setLevel }: { id: string; level: number; setLevel: (
         </div>
       </Section>
 
+      {lookOf(st) === 'offen' && (
+        <Section title="Dach">
+          <Segmented<RoofType>
+            value={design.roof}
+            onChange={(v) => patch({ roof: v })}
+            options={(Object.keys(ROOF_LABEL) as RoofType[]).map((r) => ({ value: r, label: ROOF_LABEL[r] }))}
+          />
+        </Section>
+      )}
+
       <Section title="Lage">
         <StationHeightPicker doc={doc} id={id} disabled={levels > 1} />
         <p className="mt-2 text-xs text-white/45">{HEIGHT_LABEL[stationHeight(doc, st)].hint}. Das geht für jeden Bahnhof, auch für S-Bahn und Fernverkehr (zum Beispiel am Flughafen). Reine U-Bahn-Stationen und Flughäfen liegen standardmäßig unter der Erde. Bei mehreren Ebenen ist das nicht möglich. Die Gleise steigen oder fallen von selbst zum Bahnhof; den Streckenverlauf stellst du in der 3D-Karte ein: Abschnitt antippen.</p>
@@ -332,7 +342,7 @@ export default function StationEditor3D() {
                   <meshStandardMaterial color="#10161d" roughness={1} transparent opacity={0.35} />
                 </mesh>
               )}
-              <StationBuilding design={design} layout={layout} underground lift={lift} liftScale={RAIL} shell={look} entrance={entrance} sign={sign} />
+              <StationBuilding design={design} layout={layout} underground lift={lift} liftScale={RAIL} shell={look === 'offen' ? null : look} entrance={entrance} sign={sign} />
               <group position={[0, lift, 0]}>
                 <PreviewTrains tracks={layout.tracks} colors={colors} length={layout.length} />
               </group>

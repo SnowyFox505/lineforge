@@ -32,7 +32,7 @@ export interface StationDesign {
 }
 
 /** Outer appearance of a heavy-rail station in the 3D map (the roofed building seen from outside). */
-export type StationLook = 'halle' | 'glas' | 'gruenderzeit' | 'modern' | 'shed' | 'tonne' | 'zelt' | 'landhalt'
+export type StationLook = 'halle' | 'glas' | 'gruenderzeit' | 'modern' | 'shed' | 'tonne' | 'zelt' | 'landhalt' | 'offen'
 
 /** How a stretch of track between two stations runs: on the ground, on an arched embankment or underground. */
 export type TrackProfile = 'ground' | 'embankment' | 'tunnel'
@@ -88,6 +88,8 @@ export interface Line {
   via?: Pt[][]
   /** Computed route geometry (lattice points, octilinear) for every segment between two stations */
   segs?: Pt[][]
+  /** How many trains run on the line (chosen by the player; none = the game decides by its length) */
+  trains?: number
   /** Radius of the curves in the 3D view (the 2D plan keeps its sharp bends). Default 3. */
   curve?: number
   /** Settings per leg: legs[i] is the stretch from stations[i] to stations[i+1] */
@@ -124,6 +126,8 @@ export interface Zone {
   name: string
   /** Street layout of a district or suburb (default: grown town, number 0). A different number gives another town of the same style. */
   street?: { style: StreetStyle; seed: number }
+  /** Inhabitants of a district or suburb as set by the player (none = estimated from its area, see model/population.ts) */
+  population?: number
 }
 
 /** A county (Landkreis): a named region that spans several towns on a big map. Painted like an area, drawn as a coloured outline. */
