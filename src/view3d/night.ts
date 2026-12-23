@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { LIGHTS_SIZE, TILE, TILES, windowLights } from './windowLights'
 
 /**
  * Night lights. `night.value` (0 by day, 1 at night) is written by DayNight every frame and read by
@@ -26,6 +27,7 @@ varying float vWinSeed;
 
 const WIN_FRAG_DECL = /* glsl */ `
 uniform float uNight;
+uniform sampler2D uWinLights;
 float winHash(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
   p += dot(p, p + 45.32);
@@ -38,7 +40,7 @@ float winBand(float x, float a, float b, float w) {
 `
 
 /**
- * onBeforeCompile for the instanced building boxes: windows (dark glass by day, a share of them lit at night), window frames,
+ * onBeforeCompile for the instanced building boxes: windows (dark glass by day, lit by their own timetable at night, see windowLights.ts), window frames,
  * shop windows on the ground floor and glass fronts on towers.
  * The grid is laid out on each wall (whole columns and floors with a margin at the corners, the roof edge and
  * the ground floor), so no window is cut off. Edges are smoothed by the size of a pixel and the windows blend
@@ -47,6 +49,7 @@ float winBand(float x, float a, float b, float w) {
  */
 export function windowsCompile(shader: THREE.WebGLProgramParametersWithUniforms) {
   shader.uniforms.uNight = night
+  shader.uniforms.uWinLights = windowLights
   shader.vertexShader =
     WIN_DECL +
     shader.vertexShader.replace(
@@ -56,8 +59,8 @@ export function windowsCompile(shader: THREE.WebGLProgramParametersWithUniforms)
     vWinSeed = 0.0;
     #ifdef USE_INSTANCING
       winScale = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
-      // a whole number per building (0..63): it stays exactly the same over the whole wall
-      vWinSeed = floor(fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453) * 64.0);
+      // a whole number per building (0..4095): it stays exactly the same over the whole wall
+      vWinSeed = floor(fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453) * 4096.0);
     #endif
     vWinSize = winScale;
     vWinLocal = position * winScale + vec3(0.0, winScale.y * 0.5, 0.0);
@@ -107,7 +110,7 @@ export function windowsCompile(shader: THREE.WebGLProgramParametersWithUniforms)
           float share = (hi.x - lo.x) * (hi.y - lo.y);
           float fwMax = max(fw.x, fw.y);
           // far away or at a grazing angle the panes are smaller than a pixel: show their average instead
-          float far = smoothstep(0.14, 0.4, fwMax);
+          float far = smoothstep(0.26, 0.6, fwMax);
           lfPane = mix(pane, share, far) * inRange;
           // the light frame around a window, gone as soon as it would shimmer
           float frame = winBand(f.x, lo.x - 0.07, hi.x + 0.07, fw.x) * winBand(f.y, lo.y - 0.1, hi.y + 0.05, fw.y) * inRange * (1.0 - tower) * (1.0 - smoothstep(0.05, 0.2, fwMax));
@@ -123,17 +126,21 @@ export function windowsCompile(shader: THREE.WebGLProgramParametersWithUniforms)
           }
           vec3 glass = mix(vec3(0.1, 0.125, 0.155), vec3(0.2, 0.29, 0.36), tower);
           diffuseColor.rgb = mix(diffuseColor.rgb, glass * (0.8 + 0.5 * h * (1.0 - far)), lfPane * 0.92);
-          if (uNight > 0.01) {
-            // every wall has its own share of lit windows (a quiet block, a busy one): near and far show the same share,
-            // so a far-away city is a mix of darker and brighter houses and not one flat glow
-            float frac = mix(0.1, 0.5, winHash(vec2(seed * 3.0 + 1.0, side))) * (1.0 - 0.45 * tower);
-            float lit = step(1.0 - frac, h);
-            vec3 tint = mix(vec3(1.0, 0.76, 0.4), vec3(1.0, 0.88, 0.68), step(0.9, h));
-            // (first the on/off pattern fades to its mean, then the panes to a flat glow)
-            float litSoft = mix(lit, frac, smoothstep(0.04, 0.16, fwMax));
-            // a little under the true mean: a whole city of walls glowing at the full mean looks like "every light is on"
-            float glow = clamp(mix(pane * litSoft, share * frac * 0.6, far) * inRange, 0.0, 1.0);
-            if (glow == glow) lfGlow = tint * glow * uNight * 1.5;
+          {
+            // the house has a tile of the lights picture, each wall starts at another place in it
+            float k = floor(seed / 64.0);
+            float tile = mod(seed, 64.0);
+            vec2 start = vec2(mod(k, 8.0) * 4.0 + side * 7.0, floor(k / 8.0) * 4.0 + side * 11.0);
+            // near: exactly one window; far: the average the graphics chip makes of the neighbours
+            vec2 at = mod(mix(id + 0.5, cell, far) + start, ${TILE}.0);
+            vec2 uv = (vec2(mod(tile, ${TILES}.0), floor(tile / ${TILES}.0)) * ${TILE}.0 + at) / ${LIGHTS_SIZE}.0;
+            vec4 lamp = textureGrad(uWinLights, uv, dFdx(cell) / ${LIGHTS_SIZE}.0, dFdy(cell) / ${LIGHTS_SIZE}.0);
+            // most towers are offices, a few other houses too
+            float office = step(mix(0.85, 0.3, tower), winHash(vec2(seed, 9.0)));
+            float lit = mix(lamp.r, lamp.g, office);
+            vec3 tint = mix(vec3(1.0, 0.64, 0.28), vec3(1.0, 0.9, 0.76), lamp.b);
+            float glow = clamp(mix(pane, share, far) * inRange * lit, 0.0, 1.0);
+            if (glow == glow) lfGlow = tint * glow * mix(0.45, 1.5, uNight); // the timetable switches the lamps, not the dusk
           }
         }
       }`,

@@ -28,6 +28,31 @@ export interface Release {
  */
 export const RELEASES: Release[] = [
   {
+    version: '0.43.0',
+    date: '2026-12-23',
+    headline: 'Eine ganz neue 3D-Welt: echte Häuser, Straßen, Schatten und lebendige Nächte',
+    changes: [
+      {
+        title: 'Häuser mit Gesicht',
+        what: 'Die grauen Klötze sind weg: Häuser haben farbige Fassaden, Fenster und verschiedene Dächer, dazu kommen Glastürme und in den Vororten Einfamilienhäuser.',
+        how: 'Passiert von selbst, auch in deinen alten Städten. Einfach auf „3D“ tippen.',
+        benefit: 'Jede Stadt sieht anders und viel echter aus.',
+      },
+      {
+        title: 'Straßen, Bäume, Berge und Himmel',
+        what: 'In 3D gibt es jetzt Straßen mit Gehweg, Bäume in der Stadt und auf den Wiesen, Schnee auf den Bergen, bewegtes Wasser, Wolken und Schatten.',
+        how: 'Die Schatten wandern mit der Uhrzeit. Im Kreativmodus stellst du sie mit einem Tipp auf die Uhr oben um.',
+        benefit: 'Es lohnt sich, die Stadt zu jeder Tageszeit anzuschauen.',
+      },
+      {
+        title: 'Fenster leben nachts',
+        what: 'Jedes Fenster hat seinen eigenen Tagesablauf: Abends geht nach und nach Licht an, manche wechseln, nach Mitternacht sind die meisten dunkel.',
+        how: 'Schau abends eine Weile zu. Jede Nacht leuchten andere Fenster.',
+        benefit: 'Die Stadt wirkt nachts bewohnt, aus jeder Richtung und Entfernung.',
+      },
+    ],
+  },
+  {
     version: '0.42.0',
     date: '2026-12-23',
     headline: 'Volle Städte bis an die Gleise, aufgeräumte Schilder und Steuerung mit WASD',

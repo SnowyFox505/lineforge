@@ -3,6 +3,7 @@ import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { gameTime, sunAt } from '../sim/clock'
 import { glowEmissives, night, nightAmount, trainSpill } from './night'
+import { updateWindowLights } from './windowLights'
 import type { SunState } from '../sim/clock'
 import { sky } from './sky'
 import { useShadows } from './shadows'
@@ -100,6 +101,7 @@ export default function DayNight({ size, version }: Props) {
 
     // night lights: windows (shader uniform) and every emissive lamp / headlight / sign
     night.value = nightAmount(daylight)
+    updateWindowLights(gameTime.minutes)
     trainSpill.opacity = night.value * 0.5
     trainSpill.visible = night.value > 0.01
     const gs = glowState.current
