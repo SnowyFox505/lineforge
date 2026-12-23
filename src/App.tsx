@@ -7,6 +7,7 @@ import { useEditor } from './store/editorStore'
 import Editor from './ui/Editor'
 import LoadingScreen from './ui/LoadingScreen'
 import { useAuth } from './auth/authStore'
+import { openDoors } from './ui/update/doors'
 
 const VehicleGallery = lazy(() => import('./screens/VehicleGallery'))
 
@@ -16,6 +17,8 @@ export default function App() {
   const undo = useEditor((s) => s.undo)
   const redo = useEditor((s) => s.redo)
   useEffect(() => useAuth.getState().init(), [])
+  // after an update the app starts behind closed train doors
+  useEffect(() => void openDoors(), [])
   // iOS Safari zooms the whole page on a pinch; the app handles pinching itself
   useEffect(() => {
     const stop = (e: Event) => e.preventDefault()

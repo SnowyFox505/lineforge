@@ -1,35 +1,132 @@
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { flushUploads } from '../cloud/sync'
-import { useEffect, useState } from 'react'
 import { APP_VERSION } from '../version'
-import DepartureScreen from './DepartureScreen'
-import { fetchLatestVersion } from './updates'
-
-/** Deletes the offline copy of the app (service worker + caches). Saved cities live in IndexedDB and stay untouched. */
-export async function clearAppCaches() {
-  if ('serviceWorker' in navigator) {
-    const regs = await navigator.serviceWorker.getRegistrations()
-    await Promise.all(regs.map((r) => r.unregister()))
-  }
-  if ('caches' in window) {
-    const keys = await caches.keys()
-    await Promise.all(keys.map((k) => caches.delete(k)))
-  }
-}
+import { REDUCED_MOTION } from './netCanvas'
+import { shutDoors } from './update/doors'
+import { ENTER_TIME, holeAt } from './update/motion'
+import type { UpdateFilm } from './update/scene'
+import { clearAppCaches, fetchLatestVersion, loadFilm } from './updates'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-/** Full-screen update screen (a departure board): clears the offline copy, sends what is still on its way to the cloud, then reloads the app. */
-export default function UpdateOverlay() {
-  const [stage, setStage] = useState(0)
-  const [newVersion, setNewVersion] = useState<string | null>(null)
+const STEPS = ['sucht die neue Version', 'leert den Speicher', 'sichert die Städte', 'startet neu']
+
+/**
+ * The update: the camera dives through the pressed button into the 3D world, a line is forged from step to step while the offline
+ * copy is cleared and the last cities go to the cloud, then a train takes us along. Its doors shut, the app reloads behind them and
+ * opens them again (`update/doors.ts`).
+ */
+export default function UpdateOverlay({ button }: { button: HTMLElement }) {
+  const rootRef = useRef<HTMLDivElement>(null)
+  const rimRef = useRef<HTMLDivElement>(null)
+  const [step, setStep] = useState(0)
 
   useEffect(() => {
+    const root = rootRef.current
+    const rim = rimRef.current
+    const app = document.getElementById('root')?.firstElementChild as HTMLElement | null
+    if (!root || !rim || !app) return
     let alive = true
-    const go = (n: number) => alive && setStage((s) => Math.max(s, n))
+    let raf = 0
+    let film: UpdateFilm | null = null
+    let version = APP_VERSION
+    let stage = 0
+    const css = getComputedStyle(document.documentElement)
+    const accent = css.getPropertyValue('--accent').trim() || '#c4f03a'
+    const icon = button.querySelector('svg')
+    const { x, y, width: w, height: h } = button.getBoundingClientRect()
+    const rect = { x, y, w, h }
+    const iconRect = (icon ?? button).getBoundingClientRect()
+    const middle = { x: iconRect.x + iconRect.width / 2, y: iconRect.y + iconRect.height / 2 }
+    // the arrows start to turn at once, so the button answers even while the film is still loading
+    const spin = icon?.animate([{ transform: 'none' }, { transform: 'rotate(360deg)' }], { duration: 700, iterations: Infinity })
+
+    const go = (n: number) => {
+      stage = n
+      if (film) film.stage = n
+      if (alive) setStep(n)
+    }
+    let workDone = () => {}
+    const work = new Promise<void>((r) => (workDone = r))
+    let leaving = false
+    const leave = async () => {
+      if (leaving) return
+      leaving = true
+      await shutDoors(version, accent)
+      await work
+      // a moment of riding along in the closed train
+      await sleep(500)
+      if (alive) location.reload()
+    }
+
+    let stop = () => {}
+    const play = (f: UpdateFilm, canvas: HTMLCanvasElement) => {
+      let W = 0
+      let H = 0
+      const resize = () => {
+        W = window.innerWidth
+        H = window.innerHeight
+        f.resize(W, H)
+      }
+      resize()
+      window.addEventListener('resize', resize)
+      stop = () => window.removeEventListener('resize', resize)
+      let last = -1
+      let t = 0
+      const frame = (now: number) => {
+        raf = requestAnimationFrame(frame)
+        // the first picture takes longer (textures, shaders): the clock starts after it
+        const dt = last < 0 ? 0 : Math.min(0.05, (now - last) / 1000)
+        last = now
+        t += dt
+        const enter = Math.min(1, t / ENTER_TIME)
+        if (enter < 1) {
+          const h = holeAt(t, rect, middle, W, H)
+          root.style.clipPath = `inset(${h.y}px ${W - h.x - h.w}px ${H - h.y - h.h}px ${h.x}px round ${h.r}px)`
+          // the small hole shows the whole world in miniature
+          const size = Math.min(1, Math.max(0.42, h.w / W, h.h / H))
+          canvas.style.transform = `translate(${h.cx - W / 2}px, ${h.cy - H / 2}px) scale(${size})`
+          // the menu flies past the camera
+          const bx = rect.x + rect.w / 2
+          const by = rect.y + rect.h / 2
+          app.style.transformOrigin = `${bx}px ${by}px`
+          app.style.transform = `translate(${h.cx - bx}px, ${h.cy - by}px) scale(${h.zoom})`
+          rim.style.cssText = `display:block;left:${h.x}px;top:${h.y}px;width:${h.w}px;height:${h.h}px;border-radius:${h.r}px;border-width:${1.5 + Math.min(14, h.zoom)}px`
+        } else if (app.style.visibility !== 'hidden') {
+          root.style.clipPath = 'none'
+          canvas.style.transform = 'none'
+          app.style.visibility = 'hidden' // nobody sees it any more: no need to paint it
+          app.style.transform = ''
+          rim.style.display = 'none'
+          spin?.cancel()
+        }
+        if (f.frame(dt, enter) > 0.72) void leave()
+      }
+      raf = requestAnimationFrame(frame)
+    }
+
     ;(async () => {
-      // the screen needs the number of the new version from the start (but does not wait long for it)
+      // the film has to be here before the offline copy goes; without it (no WebGL, chunk gone) the doors do the job alone
+      if (!REDUCED_MOTION()) {
+        try {
+          const { UpdateFilm } = await loadFilm()
+          if (!alive) return
+          const canvas = document.createElement('canvas')
+          canvas.className = 'absolute inset-0 h-full w-full'
+          root.appendChild(canvas)
+          film = new UpdateFilm(canvas, { accent, family: css.getPropertyValue('--font-sans').trim() || 'system-ui, sans-serif' })
+          film.stage = stage
+          play(film, canvas)
+        } catch (e) {
+          console.warn('update film not available', e)
+        }
+      }
+      if (!film) void leave()
+
       const latest = await Promise.race([fetchLatestVersion(), sleep(800).then(() => null)])
-      if (alive) setNewVersion(latest ?? APP_VERSION)
+      version = latest ?? APP_VERSION
+      film?.setVersion(version)
       go(1)
       try {
         await clearAppCaches()
@@ -40,12 +137,28 @@ export default function UpdateOverlay() {
       // a city that is still on its way to the cloud goes first (but never hold the update up for long)
       await Promise.race([flushUploads().catch(() => undefined), sleep(6000)])
       go(3)
+      workDone()
     })()
+
     return () => {
       alive = false
+      cancelAnimationFrame(raf)
+      stop()
+      spin?.cancel()
+      film?.dispose()
+      root.replaceChildren()
+      app.style.transform = app.style.transformOrigin = app.style.visibility = ''
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  if (newVersion === null) return <div className="fixed inset-0 z-[60]" style={{ background: '#06080c' }} role="status" />
-  return <DepartureScreen oldVersion={APP_VERSION} newVersion={newVersion} stage={stage} onDone={() => location.reload()} />
+  return createPortal(
+    <>
+      <div className="fixed inset-0 z-[60]" />
+      <div ref={rootRef} className="fixed inset-0 z-[61] overflow-hidden bg-[#111a44]" style={{ clipPath: 'inset(50%)' }} aria-hidden />
+      <div ref={rimRef} className="pointer-events-none fixed z-[62] border-solid border-accent" style={{ display: 'none' }} aria-hidden />
+      <span className="sr-only" role="status" aria-live="polite">{`LineForge wird aktualisiert: ${STEPS[step]}`}</span>
+    </>,
+    document.body,
+  )
 }

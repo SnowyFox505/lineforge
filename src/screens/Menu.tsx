@@ -16,10 +16,11 @@ import AccountSheet, { WELCOME_KEY } from '../ui/AccountSheet'
 import AppearanceSheet from '../ui/AppearanceSheet'
 import IdeaSheet from '../ui/IdeaSheet'
 import UpdateOverlay from '../ui/UpdateOverlay'
+import { openDoors } from '../ui/update/doors'
 import WhatsNew from '../ui/WhatsNew'
 import NameQueuesEditor from '../ui/NameQueues'
 import type { NameQueues } from '../model/names'
-import { lastSeenVersion, markVersionSeen, useUpdateAvailable } from '../ui/updates'
+import { lastSeenVersion, loadFilm, markVersionSeen, useUpdateAvailable } from '../ui/updates'
 import { RELEASES, releasesSince } from '../changelog'
 import type { Release } from '../changelog'
 import { APP_STAGE, APP_VERSION } from '../version'
@@ -76,7 +77,7 @@ function BackButton({ onClick }: { onClick: () => void }) {
 }
 
 function Home({ latest, count, go, onContinue }: { latest?: Saved; count: number; go: (v: View) => void; onContinue: () => void }) {
-  const [updating, setUpdating] = useState(false)
+  const [updating, setUpdating] = useState<HTMLElement | null>(null)
   const [account, setAccount] = useState(false)
   const [look, setLook] = useState(false)
   const [ideas, setIdeas] = useState(false)
@@ -85,6 +86,10 @@ function Home({ latest, count, go, onContinue }: { latest?: Saved; count: number
   const user = useAuth((s) => s.user)
   const sync = useAuth((s) => s.sync)
   const updateAvailable = useUpdateAvailable()
+  // the 3D film of the update is ready before the button is pressed
+  useEffect(() => {
+    if (updateAvailable) void loadFilm().catch(() => undefined)
+  }, [updateAvailable])
   // patch notes: after an update (a version the person has not seen yet) and on request via the version number
   const [notes, setNotes] = useState<{ releases: Release[]; title: string } | null>(null)
   useEffect(() => {
@@ -100,7 +105,12 @@ function Home({ latest, count, go, onContinue }: { latest?: Saved; count: number
         firstStart = false
       }
     }
-    if (!firstStart) setNotes({ releases: releasesSince(seen), title: 'Das ist neu' })
+    // after an update the train doors open first
+    let alive = true
+    if (!firstStart) void openDoors().then(() => alive && setNotes({ releases: releasesSince(seen), title: 'Das ist neu' }))
+    return () => {
+      alive = false
+    }
   }, [status])
   const closeNotes = () => {
     markVersionSeen(APP_VERSION)
@@ -163,7 +173,8 @@ function Home({ latest, count, go, onContinue }: { latest?: Saved; count: number
         <motion.button
           variants={item}
           whileTap={{ scale: 0.94 }}
-          onClick={() => setUpdating(true)}
+          onPointerEnter={() => void loadFilm().catch(() => undefined)}
+          onClick={(e) => setUpdating(e.currentTarget)}
           className="glass relative flex items-center gap-2 rounded-full px-3.5 py-2.5 text-[13px] font-semibold"
           aria-label={updateAvailable ? 'App aktualisieren, es gibt eine neue Version' : 'App aktualisieren'}
         >
@@ -172,7 +183,7 @@ function Home({ latest, count, go, onContinue }: { latest?: Saved; count: number
           {updateAvailable && <span className="absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full border-2 border-[color:var(--bg)] bg-accent" />}
         </motion.button>
       </div>
-      {updating && <UpdateOverlay />}
+      {updating && <UpdateOverlay button={updating} />}
       <WhatsNew open={!!notes} releases={notes?.releases ?? []} title={notes?.title} onClose={closeNotes} />
       <AppearanceSheet open={look} onClose={() => setLook(false)} />
       <IdeaSheet open={ideas} onClose={() => setIdeas(false)} />

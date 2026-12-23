@@ -68,3 +68,18 @@ export function useUpdateAvailable(): boolean {
   }, [])
   return available
 }
+
+/** Deletes the offline copy of the app (service worker + caches). Saved cities live in IndexedDB and stay untouched. */
+export async function clearAppCaches() {
+  if ('serviceWorker' in navigator) {
+    const regs = await navigator.serviceWorker.getRegistrations()
+    await Promise.all(regs.map((r) => r.unregister()))
+  }
+  if ('caches' in window) {
+    const keys = await caches.keys()
+    await Promise.all(keys.map((k) => caches.delete(k)))
+  }
+}
+
+/** The film is a chunk of its own (three.js); the button asks for it early, so it is there when it is pressed. */
+export const loadFilm = () => import('./update/scene')

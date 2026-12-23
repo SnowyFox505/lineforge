@@ -42,6 +42,16 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- after an update: the closed train doors of ui/update/doors.ts, on the screen before the app is loaded -->
+    <script>
+      try {
+        var d = sessionStorage.getItem('lineforge-doors')
+        if (d) {
+          sessionStorage.removeItem('lineforge-doors')
+          document.body.insertAdjacentHTML('beforeend', d)
+        }
+      } catch (e) {}
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
