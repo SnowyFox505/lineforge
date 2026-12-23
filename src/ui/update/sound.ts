@@ -54,8 +54,10 @@ export function wakeSound() {
   void ctx?.resume().catch(() => undefined)
 }
 
-function output(c: AudioContext) {
+/** The limiter only guards the peaks; browsers make up about 3 dB behind it, which the level allows for. */
+function output(c: AudioContext, level: number) {
   const out = c.createGain()
+  out.gain.value = level
   const limiter = c.createDynamicsCompressor()
   limiter.threshold.value = -6
   limiter.knee.value = 4
@@ -79,7 +81,7 @@ export class FilmSound {
   constructor(c: AudioContext, buffers: Map<Cue, AudioBuffer>) {
     this.c = c
     this.buffers = buffers
-    this.out = output(c)
+    this.out = output(c, 0.62)
     this.duck = c.createGain()
     this.duck.connect(this.out)
     this.music = c.createGain()
@@ -169,9 +171,7 @@ export async function openingSound(): Promise<(() => void) | null> {
       return () => {
         const src = c.createBufferSource()
         src.buffer = buffer
-        const g = output(c)
-        g.gain.value = 0.75
-        src.connect(g)
+        src.connect(output(c, 0.42))
         src.onended = () => void c.close()
         src.start()
       }
