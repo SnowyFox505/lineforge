@@ -45,6 +45,12 @@ export const RELEASES: Release[] = [
         benefit: 'Es lohnt sich, die Stadt zu jeder Tageszeit anzuschauen.',
       },
       {
+        title: 'Neue Stadien und Sehenswürdigkeiten',
+        what: 'Alle zwölf Modelle sind neu gebaut: Fußballarena mit Rängen und Dach, Leichtathletikstadion mit Laufbahn, Riesenrad, Fernsehturm, Kuppelhalle, Stadttor, Uhrturm, Dom, Kirche, Rathaus, Friedhof und Burg mit Wassergraben.',
+        how: 'Deine vorhandenen Sehenswürdigkeiten sehen von selbst neu aus. Das Modell wählst du auf der Karte, wenn du eine Sehenswürdigkeit antippst.',
+        benefit: 'Es gibt viel zu entdecken, wenn du nah heranfährst. Nachts sind sie beleuchtet.',
+      },
+      {
         title: 'Fenster leben nachts',
         what: 'Jedes Fenster hat seinen eigenen Tagesablauf: Abends geht nach und nach Licht an, manche wechseln, nach Mitternacht sind die meisten dunkel.',
         how: 'Schau abends eine Weile zu. Jede Nacht leuchten andere Fenster.',
