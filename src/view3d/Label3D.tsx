@@ -1,5 +1,9 @@
-import { useEffect, useMemo } from 'react'
+import { useFrame } from '@react-three/fiber'
+import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+
+/** Closer than this the tag stops growing on the screen */
+const FULL_SIZE_FROM = 26
 
 /** A name tag that floats in the scene (sprite with a canvas texture; no DOM involved). */
 export default function Label3D({ text, position, height = 0.75 }: { text: string; position: [number, number, number]; height?: number }) {
@@ -28,8 +32,15 @@ export default function Label3D({ text, position, height = 0.75 }: { text: strin
     return { tex: t, aspect: w / h }
   }, [text])
   useEffect(() => () => tex.dispose(), [tex])
+  const ref = useRef<THREE.Sprite>(null)
+  useFrame(({ camera }) => {
+    const s = ref.current
+    if (!s) return
+    const k = Math.min(1, camera.position.distanceTo(s.position) / FULL_SIZE_FROM)
+    s.scale.set(height * aspect * k, height * k, 1)
+  })
   return (
-    <sprite position={position} scale={[height * aspect, height, 1]} renderOrder={20}>
+    <sprite ref={ref} position={position} scale={[height * aspect, height, 1]} renderOrder={20}>
       <spriteMaterial map={tex} transparent depthTest={false} />
     </sprite>
   )

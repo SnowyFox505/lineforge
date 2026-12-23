@@ -39,6 +39,13 @@ describe('forest trees', () => {
     expect(noRoom.trunks.length).toBe(0)
   })
 
+  it('leaves the place of a stadium free', () => {
+    const doc = forestCity()
+    doc.pois = [{ id: 'p', kind: 'stadium', name: 'Stadion', x: 15, y: 15 }]
+    const near = buildTrees(doc, open).trunks.filter((m) => Math.hypot(m.elements[12] + 32 - 15.5, m.elements[14] + 32 - 15.5) < 2)
+    expect(near).toHaveLength(0)
+  })
+
   it('plants nothing without a forest', () => {
     expect(buildTrees(createCity('T', 'creative', 64), open).trunks.length).toBe(0)
   })

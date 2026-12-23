@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import * as THREE from 'three'
 import type { CityDoc } from '../model/types'
 import { WATER } from '../model/types'
+import { POI_FOOTPRINT, poiModel } from '../model/poi'
 import { Boxes } from './Tracks3D'
 import type { Network3D } from './network3d'
 
@@ -29,6 +30,7 @@ export function buildTrees(doc: CityDoc, net: Pick<Network3D, 'groundAt' | 'rail
   const forest = new Set(zones.filter((z) => z.kind === 'forest').map((z) => z.id))
   if (!forest.size) return out
   const half = size / 2
+  const pois = (doc.pois ?? []).map((p) => ({ x: p.x + 0.5 - half, z: p.y + 0.5 - half, r: POI_FOOTPRINT[poiModel(p)] + 0.6 }))
   const m = new THREE.Matrix4()
   const pos = new THREE.Vector3()
   const quat = new THREE.Quaternion()
@@ -41,6 +43,7 @@ export function buildTrees(doc: CityDoc, net: Pick<Network3D, 'groundAt' | 'rail
         const wx = x + 0.1 + hash(x, y, k * 7 + 1) * 0.8 - half
         const wz = y + 0.1 + hash(x, y, k * 7 + 2) * 0.8 - half
         if (net.railClearance(wx, wz) < MIN_CLEARANCE) continue
+        if (pois.some((p) => Math.hypot(p.x - wx, p.z - wz) < p.r)) continue
         const gy = net.groundAt(wx, wz)
         const h = 0.55 + hash(x, y, k * 7 + 3) * 0.5
         const r = 0.2 + hash(x, y, k * 7 + 4) * 0.13

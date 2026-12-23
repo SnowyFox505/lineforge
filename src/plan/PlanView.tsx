@@ -8,6 +8,8 @@ import Icon from '../ui/Icon'
 import { useTheme } from '../ui/theme'
 import { downloadBlob } from '../ui/SettingsSheet'
 import { effectiveTypes, planePath } from './glyphs'
+import { placeBadges } from '../editor2d/terminalBadges'
+import type { BadgeIn } from '../editor2d/terminalBadges'
 import { placeLabels } from './labels'
 import type { LabelRect } from './labels'
 import { layoutLines } from './layout'
@@ -374,35 +376,26 @@ export default function PlanView() {
       marks[st.id] = { kind: hits.length > 1 || types[st.id] === 'interchange' ? 'capsule' : 'tick', cx: c.x, cy: c.y, nx, ny, t0: Math.min(...offs), t1: Math.max(...offs) }
     }
 
-    // Line badges at both termini, pushed away from the line direction
-    const badges: { key: string; x: number; y: number; w: number; name: string; color: string; r: number }[] = []
+    // Line badges at both termini, pushed away from the line direction; the same placement as on the map, so badges of
+    // lines that end at one station stand side by side instead of on top of each other
+    const ends: BadgeIn[] = []
     for (const { line, pts } of lines) {
       if (pts.length < 2) continue
       const w = Math.max(34, line.name.length * 10 + 16)
-      const ends: [number, number][] = [
+      const tips: [number, number][] = [
         [0, 1],
         [pts.length - 1, pts.length - 2],
       ]
-      ends.forEach(([a, b], k) => {
+      tips.forEach(([a, b], k) => {
         const dx = pts[a].x - pts[b].x
         const dy = pts[a].y - pts[b].y
         const len = Math.hypot(dx, dy) || 1
-        const station = pd.stations[line.stations[a === 0 ? 0 : line.stations.length - 1]]
-        const dist = (station ? markerRadius(types[station.id]) : 10) + 20
-        badges.push({
-          key: `${line.id}-${k}`,
-          x: pts[a].x + (dx / len) * dist,
-          y: pts[a].y + (dy / len) * dist,
-          w,
-          name: line.name,
-          color: shownColor(pd, line),
-          r: Math.min(OPERATORS[line.operator].badgeRadius, 10),
-        })
+        ends.push({ key: `${line.id}:${k}`, station: line.stations[a === 0 ? 0 : line.stations.length - 1], px: pts[a].x, py: pts[a].y, dx: dx / len, dy: dy / len, w })
       })
     }
 
-    // Labels avoid tracks and badges
-    const obstacles: LabelRect[] = badges.map((b) => ({ x: b.x - b.w / 2 - 2, y: b.y - 13, w: b.w + 4, h: 26 }))
+    // Badges avoid tracks and stations, labels avoid tracks and badges
+    const obstacles: LabelRect[] = []
     for (const { pts } of lines) {
       for (let i = 0; i < pts.length - 1; i++) {
         const steps = Math.max(1, Math.ceil(Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y) / 6))
@@ -416,6 +409,12 @@ export default function PlanView() {
         }
       }
     }
+    const marksAt = stations.map((st) => ({ x: px(st.x) - 10, y: py(st.y) - 10, w: 20, h: 20 }))
+    const badges = placeBadges(ends, 10, [...obstacles, ...marksAt], 22, 4).map((b) => {
+      const line = pd.lines[b.key.split(':')[0]]
+      return { key: b.key, x: b.cx, y: b.cy, w: b.w, name: line.name, color: shownColor(pd, line), r: Math.min(OPERATORS[line.operator].badgeRadius, 10) }
+    })
+    for (const b of badges) obstacles.push({ x: b.x - b.w / 2 - 2, y: b.y - 13, w: b.w + 4, h: 26 })
     const labels = placeLabels(
       stations.filter((st) => labelHolder(pd, st.id) === st.id).map((st) => ({
         stationId: st.id,

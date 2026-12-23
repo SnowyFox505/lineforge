@@ -261,7 +261,10 @@ export default function MapEditor({ insets }: { insets: Insets }) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     drawCounties(ctx, v, countyGfx)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    drawZoneLabels(ctx, v, zoneGfx)
+    // stations and (from the zoom where they show) their names
+    const mark = Math.max(6, Math.min(14, s))
+    const taken = Object.values(doc.stations).map((st) => ({ x: ox + (st.x + 0.5) * s - mark, y: oy + (st.y + 0.5) * s - mark, w: 2 * mark + (s >= 3 ? stationLabel(st).length * 7.5 : 0), h: 2 * mark }))
+    const areaNames = drawZoneLabels(ctx, v, zoneGfx, taken)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     drawCountyLabels(ctx, v, countyGfx)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -624,7 +627,7 @@ export default function MapEditor({ insets }: { insets: Insets }) {
       }
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
-      for (const b of placeBadges(items, r, labelRects)) {
+      for (const b of placeBadges(items, r, [...labelRects, ...areaNames])) {
         const line = doc.lines[b.key.split(':')[0]]
         ctx.globalAlpha = tool === 'line' && activeLineId && activeLineId !== line.id ? 0.5 : 1
         ctx.beginPath()

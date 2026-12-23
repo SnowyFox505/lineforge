@@ -28,6 +28,37 @@ export interface Release {
  */
 export const RELEASES: Release[] = [
   {
+    version: '0.42.0',
+    date: '2026-12-23',
+    headline: 'Volle Städte bis an die Gleise, aufgeräumte Schilder und Steuerung mit WASD',
+    changes: [
+      {
+        title: 'Häuser bis an die Gleise',
+        what: 'In 3D blieben entlang der Gleise und um Bahnhöfe große Flächen leer. Jetzt stehen dort Häuser, nur ein schmaler Streifen bleibt frei.',
+        how: 'Passiert von selbst, auch in deinen alten Städten.',
+        benefit: 'Deine Innenstadt sieht endlich wie eine Stadt aus.',
+      },
+      {
+        title: 'In 3D mit der Tastatur bewegen',
+        what: 'Am Computer bewegst du dich mit W, A, S, D oder den Pfeiltasten über die 3D-Karte.',
+        how: 'Q und E drehen die Ansicht, mit gedrückter Umschalttaste geht es schneller.',
+        benefit: 'Du kommst schnell durch große Städte, ohne ständig mit der Maus zu ziehen.',
+      },
+      {
+        title: 'Schilder, die sich nicht mehr verdecken',
+        what: 'Enden mehrere Linien an einer Station, stehen ihre Schilder im Netzplan nebeneinander. Auf der Karte weichen Bezirksnamen, Stationen und Linienschilder einander aus, und in 3D werden Stationsnamen aus der Nähe nicht mehr riesig.',
+        how: 'Passiert von selbst.',
+        benefit: 'Du kannst alles lesen.',
+      },
+      {
+        title: 'Kleinere Fehler behoben',
+        what: 'Keine Bäume mehr im Stadion. Beim Blick in den Tunnel siehst du Erde statt Himmel. Strg+Z beim Schreiben einer Notiz macht nichts mehr in der Stadt rückgängig.',
+        how: 'Passiert von selbst.',
+        benefit: 'Weniger Überraschungen.',
+      },
+    ],
+  },
+  {
     version: '0.41.0',
     date: '2026-12-10',
     headline: 'Eure Wünsche: Züge je Linie, Einwohner, neue Umsteigebahnhöfe und mehr',

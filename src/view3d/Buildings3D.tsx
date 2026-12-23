@@ -28,41 +28,66 @@ export interface Building {
   kind: UrbanKind
 }
 
-/** Cells (in map coordinates) that must stay free: along the tracks and under the stations. */
-function blockedCells(doc: CityDoc, net: Network3D): Uint8Array {
-  const { size } = doc
-  const half = size / 2
-  const blocked = new Uint8Array(size * size)
+/** How far a house stays from the middle of a track: the rails are drawn much smaller than the houses (see model/scale.ts) */
+const TRACK_CLEAR = 0.42
+const TRAM_CLEAR = 0.24
+
+/**
+ * Is a lot free of tracks, stations and points of interest? Everything that needs room is a set of circles, and a lot (a
+ * turned rectangle) must not touch any of them.
+ */
+function freeLots(doc: CityDoc, net: Network3D): (x: number, z: number, w: number, d: number, angle: number) => boolean {
+  const CELL = 4
+  const grid = new Map<string, { x: number; z: number; r: number }[]>()
   const mark = (x: number, z: number, r: number) => {
-    const cx = Math.floor(x + half)
-    const cy = Math.floor(z + half)
-    const R = Math.ceil(r)
-    for (let dy = -R; dy <= R; dy++) {
-      for (let dx = -R; dx <= R; dx++) {
-        const xx = cx + dx
-        const yy = cy + dy
-        if (xx < 0 || yy < 0 || xx >= size || yy >= size) continue
-        if (dx * dx + dy * dy <= r * r + 0.5) blocked[yy * size + xx] = 1
+    for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) {
+      for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) {
+        const k = `${i},${j}`
+        const list = grid.get(k)
+        if (list) list.push({ x, z, r })
+        else grid.set(k, [{ x, z, r }])
       }
     }
   }
   for (const ln of net.lines) {
-    for (let i = 0; i < ln.n; i += 2) if (ln.cy[i] > UG_COVER + 0.1) mark(ln.cx[i], ln.cz[i], ln.line.operator === 'tram' ? 1 : 2)
+    const r = ln.line.operator === 'tram' ? TRAM_CLEAR : TRACK_CLEAR
+    for (let i = 0; i < ln.n; i++) {
+      if (ln.cy[i] <= UG_COVER + 0.1) continue
+      mark(ln.fx[i], ln.fz[i], r)
+      mark(ln.bx[i], ln.bz[i], r)
+    }
   }
   for (const sn of Object.values(net.stations)) {
     for (const g of sn.groups) {
       if (g.lift <= UG_COVER) continue
-      const l = g.layout.length / 2 + 2
-      const w = g.layout.halfWidth + 2
-      for (let u = -l; u <= l; u += 1) {
-        for (let v = -w; v <= w; v += 1) mark(g.ox + g.ax * u - g.az * v, g.oz + g.az * u + g.ax * v, 1)
-      }
+      const l = g.layout.length / 2 + 0.4
+      const w = g.layout.halfWidth + 0.2
+      for (let u = -l; u <= l; u += 0.5) for (let v = -w; v <= w; v += 0.5) mark(g.ox + g.ax * u - g.az * v, g.oz + g.az * u + g.ax * v, 0.5)
     }
-    if (sn.groups.some((g) => g.lift > UG_COVER) || !sn.groups.length) mark(sn.x, sn.z, 4)
+    // the forecourt and the reception building (a tram halt has neither)
+    if (!sn.groups.length || sn.groups.some((g) => g.lift > UG_COVER && !g.halt)) mark(sn.x, sn.z, 2.6)
   }
   // the models of the points of interest
-  for (const p of doc.pois ?? []) mark(p.x + 0.5 - half, p.y + 0.5 - half, POI_FOOTPRINT[poiModel(p)])
-  return blocked
+  const half = doc.size / 2
+  for (const p of doc.pois ?? []) mark(p.x + 0.5 - half, p.y + 0.5 - half, POI_FOOTPRINT[poiModel(p)] + 0.3)
+
+  return (x, z, w, d, angle) => {
+    const ca = Math.cos(angle)
+    const sa = Math.sin(angle)
+    const reach = Math.hypot(w, d) / 2
+    for (let i = Math.floor((x - reach) / CELL); i <= Math.floor((x + reach) / CELL); i++) {
+      for (let j = Math.floor((z - reach) / CELL); j <= Math.floor((z + reach) / CELL); j++) {
+        for (const c of grid.get(`${i},${j}`) ?? []) {
+          const dx = c.x - x
+          const dz = c.z - z
+          const u = Math.max(0, Math.abs(dx * ca + dz * sa) - w / 2)
+          const v = Math.max(0, Math.abs(-dx * sa + dz * ca) - d / 2)
+          if (u * u + v * v < c.r * c.r) return false
+        }
+      }
+    }
+    return true
+  }
 }
 
 /** Boxes for every free building lot inside a city or suburb area. */
@@ -72,7 +97,7 @@ export function buildBuildings(doc: CityDoc, net: Network3D): Building[] {
   const kindOf = new Map(zones.map((z) => [z.id, z.kind]))
   const lookById = new Map(zones.map((z) => [z.id, lookOf(z)]))
   const half = size / 2
-  const blocked = blockedCells(doc, net)
+  const isFree = freeLots(doc, net)
   const soft = urbanAlpha(doc)
   const cellKind = (x: number, y: number): UrbanKind | null => {
     const cx = Math.floor(x)
@@ -131,12 +156,12 @@ export function buildBuildings(doc: CityDoc, net: Network3D): Building[] {
       for (const [px, py] of probe) {
         const cx = Math.floor(px)
         const cy = Math.floor(py)
-        if (cellKind(px, py) !== kind || blocked[cy * size + cx] || doc.terrain[cy * size + cx] === WATER) {
+        if (cellKind(px, py) !== kind || doc.terrain[cy * size + cx] === WATER) {
           ok = false
           break
         }
       }
-      if (!ok) continue
+      if (!ok || !isFree(lot.x - half, lot.y - half, lot.w, lot.d, lot.angle)) continue
       // towards the edge of a town the houses thin out and get lower, like the ground fades into grass
       const edge = soft[Math.floor(lot.y) * size + Math.floor(lot.x)]
       if (edge < 0.12 || (edge < 0.75 && lot.rand > edge * 1.35)) continue

@@ -33,6 +33,7 @@ import FollowCam from './FollowCam'
 import FollowHud from './FollowHud'
 import { followState } from './follow'
 import TouchRig, { TOUCHES } from './TouchRig'
+import KeyMove from './KeyMove'
 import { xrayMaterial } from './xray'
 import Trains3D from './Trains3D'
 
@@ -175,9 +176,14 @@ function Terrain({ doc, net, see }: { doc: CityDoc; net: Network3D; see: boolean
       <mesh geometry={skirt}>
         <meshStandardMaterial key={see ? 'see' : 'solid'} vertexColors roughness={1} side={THREE.DoubleSide} transparent={see} opacity={see ? 0.3 : 1} />
       </mesh>
+      {/* the underside: without it the x-ray view of a tunnel would look through the map into the sky */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, BASE_Y, 0]}>
+        <planeGeometry args={[doc.size, doc.size]} />
+        <meshStandardMaterial color="#3b3229" roughness={1} />
+      </mesh>
       {/* water surface */}
       <mesh geometry={water}>
-        <meshStandardMaterial color="#3fb2e6" transparent opacity={0.4} roughness={0.08} metalness={0.25} depthWrite={false} />
+        <meshStandardMaterial color="#3fb2e6" transparent opacity={0.4} roughness={0.08} metalness={0.25} depthWrite={false} {...xrayMaterial} />
       </mesh>
     </group>
   )
@@ -349,6 +355,7 @@ export default function Scene3D() {
         <CamMemory cityId={doc.id} />
         <ShrinkOverlay />
         <TouchRig onGesture={stopAuto} />
+        <KeyMove onMove={stopAuto} />
         <FollowCam />
         <OrbitControls
           makeDefault

@@ -68,7 +68,8 @@ export default function App() {
   // Keyboard shortcuts (desktop)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).tagName === 'INPUT') return
+      // typing in a field (the note sheet has a textarea) or being in the menu: undo belongs to the field, not to the city
+      if ((e.target as HTMLElement).closest('input, textarea') || useEditor.getState().screen !== 'editor') return
       const mod = e.ctrlKey || e.metaKey
       if (mod && e.key.toLowerCase() === 'z') {
         e.preventDefault()

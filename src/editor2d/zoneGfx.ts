@@ -1,3 +1,4 @@
+import type { Rect } from './terminalBadges'
 import { airportBoxes } from '../model/airport'
 import type { CityDoc, ZoneKind } from '../model/types'
 import { buildTerrainPaths } from './terrainRender'
@@ -118,9 +119,10 @@ export function buildZoneGfx(doc: CityDoc): ZoneGfx | null {
   return layers.length ? { layers, streets, frame: frameOf(doc), borders, labels, airports, soft, masks: painted } : null
 }
 
-/** Names of districts, suburbs and airports (screen space, drawn when zoomed in far enough). */
-export function drawZoneLabels(ctx: CanvasRenderingContext2D, view: ViewTransform, zones: ZoneGfx | null) {
-  if (!zones || view.s < 2.2) return
+/** Names of districts, suburbs and airports (screen space, drawn when zoomed in far enough). They step up or down when a rectangle of `taken` (stations and their names) is in the way. Returns where the names stand. */
+export function drawZoneLabels(ctx: CanvasRenderingContext2D, view: ViewTransform, zones: ZoneGfx | null, taken: Rect[] = []): Rect[] {
+  const out: Rect[] = []
+  if (!zones || view.s < 2.2) return out
   ctx.save()
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
@@ -133,12 +135,18 @@ export function drawZoneLabels(ctx: CanvasRenderingContext2D, view: ViewTransfor
     const fs = Math.round(Math.min(20, Math.max(11, w * 0.16)))
     ctx.font = `700 ${fs}px 'Space Grotesk Variable', system-ui, sans-serif`
     const x = view.ox + l.x * view.s
-    const y = view.oy + l.y * view.s
+    const half = ctx.measureText(l.name).width / 2
+    const free = (cy: number) => !taken.some((r) => r.x < x + half && r.x + r.w > x - half && r.y < cy + fs * 0.6 && r.y + r.h > cy - fs * 0.6)
+    const mid = view.oy + l.y * view.s
+    const step = [0, -1, 1, -2, 2, -3, 3].find((k) => Math.abs(k) * fs * 0.9 < w * 0.45 && free(mid + k * fs * 0.9)) ?? 0
+    const y = mid + step * fs * 0.9
     ctx.lineWidth = 4
     ctx.strokeStyle = style.halo
     ctx.strokeText(l.name, x, y)
     ctx.fillStyle = style.text
     ctx.fillText(l.name, x, y)
+    out.push({ x: x - half, y: y - fs / 2, w: half * 2, h: fs })
   }
   ctx.restore()
+  return out
 }
