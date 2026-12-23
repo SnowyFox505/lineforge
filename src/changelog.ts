@@ -38,6 +38,12 @@ export const RELEASES: Release[] = [
         how: 'Im Startmenü auf „Aktualisieren“ tippen. Jede Station auf der Strecke ist ein Schritt des Updates.',
         benefit: 'Du siehst, was gerade passiert, und wenn die Zugtüren aufgehen, stehst du schon in der neuen Version.',
       },
+      {
+        title: 'Filmton zum Aktualisieren',
+        what: 'Die Fahrt hat jetzt eigene Musik und Geräusche: Hammerschläge an jeder Station, Funken, der einfahrende Zug und die Türen.',
+        how: 'Ton am Gerät einschalten und auf „Aktualisieren“ tippen. Auf dem iPhone bleibt es still, wenn der Stummschalter an ist.',
+        benefit: 'Bild und Ton gehören zusammen, auch wenn ein Schritt einmal länger dauert.',
+      },
     ],
   },
   {

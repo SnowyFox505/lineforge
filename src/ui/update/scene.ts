@@ -127,10 +127,10 @@ export class UpdateFilm {
 
     this.scene.fog = new THREE.Fog('#a4606a', 18, 74)
     this.buildSky()
-    this.scene.add(new THREE.HemisphereLight('#7f8fd6', '#2b2430', 1.5))
+    this.scene.add(new THREE.HemisphereLight('#9297cc', '#3a2f38', 1.5))
     const sun = new THREE.DirectionalLight('#ff9a5c', 2.1)
     sun.position.set(-14, 7, -30)
-    const fill = new THREE.DirectionalLight('#6f8cff', 0.9)
+    const fill = new THREE.DirectionalLight('#a3a9dc', 0.85)
     fill.position.set(12, 14, 20)
     this.scene.add(sun, fill)
     this.buildGround()
@@ -152,7 +152,7 @@ export class UpdateFilm {
         blending: THREE.AdditiveBlending,
         uniforms: { uColor: { value: this.accent }, uK: { value: 0 } },
         vertexShader: 'varying vec2 vUv; void main(){ vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: 'varying vec2 vUv; uniform vec3 uColor; uniform float uK; void main(){ float r = length(vUv); float a = smoothstep(uK - 0.22, uK, r) * (1.0 - smoothstep(uK, uK + 0.02, r)); gl_FragColor = vec4(uColor * a * (1.0 - uK) * 2.2, 1.0); }',
+        fragmentShader: 'varying vec2 vUv; uniform vec3 uColor; uniform float uK; void main(){ float r = length(vUv); float a = pow(smoothstep(uK * 0.72, uK, r), 3.0) * (1.0 - smoothstep(uK, uK + 0.012, r)); gl_FragColor = vec4(uColor * a * (1.0 - uK) * 0.55, 1.0); }',
       }),
     )
     this.ring.rotation.x = -Math.PI / 2
@@ -659,8 +659,8 @@ void main() {
       this.cars.push({ g, off: o })
     })
     for (const s of [-1, 1]) {
-      const l = this.glow('#fff0cf', 0.75)
-      l.position.set(spec.lens[0] / 2 + 0.05, 0.09, s * spec.width * 0.3)
+      const l = this.glow('#fff0cf', 0.42)
+      l.position.set(spec.lens[0] / 2 + 0.02, 0.09, s * spec.width * 0.3)
       this.cars[0].g.add(l)
     }
     // the way in: a room behind the door, drawn by a shader on one flat piece (parallax included), and two leaves in front of it
@@ -889,8 +889,10 @@ void main() {
 
     // the finale: land on the platform, look back for the train, let it stop in front of us and get in
     const f = this.t - this.arrived
+    // the turn starts from the very angles the flight ended with
+    const from = new THREE.Euler().setFromQuaternion(cam.quaternion, 'YXZ')
     this.ring.visible = f < 1.6
-    this.ring.position.set(this.headPos.value.x, DECK + 0.05, this.headPos.value.z)
+    this.ring.position.set(this.headPos.value.x, DECK + 0.125, this.headPos.value.z)
     this.ring.material.uniforms.uK.value = Math.min(1, 1 - (1 - f / 1.6) ** 2)
     const stopZ = this.at(END - 2).z
     const turn = smooth(f / TURN)
@@ -903,9 +905,9 @@ void main() {
     cam.position.y = mix(cam.position.y, DECK + 0.105 + 0.19, board)
     cam.position.z = mix(cam.position.z, stopZ, smooth((f - TRAIN_STOP + 0.5) / 1.1))
     // yaw: 0 = along the line, 90 degrees = towards the train, 165 = back along the track
-    const yaw = mix(mix(0, 2.88, turn), Math.PI / 2, face)
-    const pitch = mix(-0.11, mix(0.02, -0.06, face) * (1 - board), turn)
-    cam.rotation.set(pitch, yaw, 0, 'YXZ')
+    const yaw = mix(mix(from.y, 2.88, turn), Math.PI / 2, face)
+    const pitch = mix(from.x, mix(0.02, -0.06, face) * (1 - board), turn)
+    cam.rotation.set(pitch, yaw, from.z * (1 - turn), 'YXZ')
     this.train.visible = f > TRAIN_IN
     if (this.train.visible) {
       const u = 1 - clamp01((f - TRAIN_IN) / (TRAIN_STOP - TRAIN_IN))
