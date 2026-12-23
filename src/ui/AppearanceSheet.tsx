@@ -188,7 +188,7 @@ const PEN_MODES: { value: PenMode; label: string }[] = [
 ]
 
 const PEN_TEXT: Record<PenMode, string> = {
-  auto: 'Sobald du den Apple Pencil benutzt, zeichnet nur noch der Stift. Finger bewegen und zoomen die Karte.',
+  auto: 'Sobald du den Apple Pencil benutzt, zeichnet nur noch der Stift. Finger bewegen und zoomen die Karte. Ist das Werkzeugmenü ausgeblendet, zeichnet auch ein Finger.',
   on: 'Der Stift zeichnet, Finger bewegen und zoomen die Karte.',
   off: 'Finger und Stift machen dasselbe: Sie benutzen das gewählte Werkzeug.',
 }

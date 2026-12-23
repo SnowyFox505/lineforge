@@ -28,6 +28,19 @@ export interface Release {
  */
 export const RELEASES: Release[] = [
   {
+    version: '0.44.1',
+    date: '2026-12-23',
+    headline: 'Zeichnen mit ausgeblendetem Menü',
+    changes: [
+      {
+        title: 'Menü weg, Werkzeug bleibt',
+        what: 'Wenn du das Werkzeugmenü mit dem kleinen Pfeil ausblendest, zeichnet ein Finger weiter mit dem gewählten Werkzeug. Unten links zeigt ein Symbol, welches das ist.',
+        how: 'Werkzeug wählen, Pfeil nach unten antippen, zeichnen. Mit zwei Fingern verschiebst und zoomst du die Karte. Ein Tipp auf das Symbol oder den Pfeil oben rechts holt das Menü zurück.',
+        benefit: 'Du kannst auch dort zeichnen, wo sonst das Menü liegt.',
+      },
+    ],
+  },
+  {
     version: '0.44.0',
     date: '2026-12-23',
     headline: 'Aktualisieren ist jetzt eine Fahrt durch die 3D-Welt',

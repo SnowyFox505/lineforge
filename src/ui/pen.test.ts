@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { penActive, pointerRole } from './pen'
+import { fingerMoves, penActive, pointerRole } from './pen'
 
 describe('pen mode', () => {
   it('is on when chosen, off when switched off, and in automatic only once a pen has been seen', () => {
@@ -13,6 +13,12 @@ describe('pen mode', () => {
     expect(pointerRole('touch', true)).toBe('move')
     expect(pointerRole('pen', true)).toBe('tool')
     expect(pointerRole('mouse', true)).toBe('tool')
+  })
+
+  it('lets a finger draw again while the menu is put away, unless pen mode was chosen by hand', () => {
+    expect(fingerMoves(false, { mode: 'auto', seen: true })).toBe(true)
+    expect(fingerMoves(true, { mode: 'auto', seen: true })).toBe(false)
+    expect(fingerMoves(true, { mode: 'on', seen: false })).toBe(true)
   })
 
   it('treats every pointer as a tool outside pen mode', () => {

@@ -17,7 +17,7 @@ import ConnectionToast from './ConnectionToast'
 import OutsideAsk from './OutsideAsk'
 import ShrinkBar from './ShrinkBar'
 import TimeDial from './TimeDial'
-import ToolDock from './ToolDock'
+import ToolDock, { ToolBadge } from './ToolDock'
 
 // three.js is large; only load it when the 3D tab is opened.
 const Scene3D = lazy(() => import('../view3d/Scene3D'))
@@ -259,7 +259,7 @@ export default function Editor() {
           exit={{ opacity: 0, scale: 1.01 }}
           transition={{ duration: 0.22, ease: 'easeOut' }}
         >
-          {tab === 'map' && <MapEditor insets={{ top: 84, bottom: 250 }} />}
+          {tab === 'map' && <MapEditor insets={{ top: 84, bottom: 250 }} folded={folded} />}
           {tab === 'plan' && <PlanView />}
           {tab === 'view3d' && (
             <Suspense fallback={<div className="grid h-full place-items-center text-white/50">3D wird geladen…</div>}>
@@ -286,6 +286,7 @@ export default function Editor() {
               <ToolDock onFold={() => setFolded(true)} />
             </FadingDock>
           )}
+          {tab === 'map' && folded && <ToolBadge onOpen={() => setFolded(false)} />}
           <TabPill />
         </div>
       )}

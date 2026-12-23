@@ -56,6 +56,12 @@ export const usePen = create<PenState>((set, get) => ({
 /** Is pen mode on right now? */
 export const penActive = (s: Pick<PenState, 'mode' | 'seen'> = usePen.getState()): boolean => s.mode === 'on' || (s.mode === 'auto' && s.seen)
 
+/**
+ * Does a single finger only move the map? With the tool menu put away the player wants to draw, so "automatic" lets the
+ * finger draw then (two fingers move); only the explicit choice "on" keeps the finger out of it.
+ */
+export const fingerMoves = (folded: boolean, s: Pick<PenState, 'mode' | 'seen'> = usePen.getState()): boolean => (folded ? s.mode === 'on' : penActive(s))
+
 /** What a touch on the map does: the pen (and the mouse) use the tool, a finger only moves the map when pen mode is on. */
 export type PointerRole = 'tool' | 'move'
 

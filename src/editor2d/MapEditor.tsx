@@ -10,7 +10,7 @@ import { useEditor } from '../store/editorStore'
 import type { Tool } from '../store/editorStore'
 import { drawPoi, drawPoiReach, POI_STYLE } from './drawPoi'
 import { useTheme, getAccent } from '../ui/theme'
-import { penActive, pointerRole, usePen } from '../ui/pen'
+import { fingerMoves, penActive, pointerRole, usePen } from '../ui/pen'
 import { useZoneLook } from './zoneLook'
 import { drawStation } from './drawStation'
 import { interchangeShape } from './interchangeShape'
@@ -93,7 +93,8 @@ export interface Insets {
   bottom: number
 }
 
-export default function MapEditor({ insets }: { insets: Insets }) {
+/** `folded`: the tool menu is put away, so one finger always uses the tool and two fingers move the map */
+export default function MapEditor({ insets, folded = false }: { insets: Insets; folded?: boolean }) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const view = useRef({ ox: 0, oy: 0, s: 6 })
@@ -108,6 +109,8 @@ export default function MapEditor({ insets }: { insets: Insets }) {
   const drawRef = useRef<() => void>(() => {})
   const insetsRef = useRef(insets)
   insetsRef.current = insets
+  const foldedRef = useRef(folded)
+  foldedRef.current = folded
   const pointers = useRef(new Map<number, { x: number; y: number }>())
   /** the pen that is on the screen right now (pen mode: fingers are ignored meanwhile, like a resting palm) */
   const penId = useRef<number | null>(null)
@@ -527,7 +530,8 @@ export default function MapEditor({ insets }: { insets: Insets }) {
       ctx.font = "600 14px 'Space Grotesk Variable', system-ui, sans-serif"
       const tw = ctx.measureText(fm.text).width
       const bx = w / 2 - tw / 2 - 14
-      const by = insetsRef.current.top + 14
+      // below the button that brings the menu back
+      const by = insetsRef.current.top + (foldedRef.current ? 48 : 14)
       ctx.fillStyle = 'rgba(8,12,18,0.88)'
       ctx.beginPath()
       ctx.roundRect(bx, by, tw + 28, 34, 12)
@@ -1000,7 +1004,8 @@ export default function MapEditor({ insets }: { insets: Insets }) {
     const p = local(e)
     const g = gesture.current
     if (penMode && e.pointerType === 'pen') {
-      // the pen takes over: a finger gesture that was under way is dropped
+      // the pen takes over: a finger gesture that was under way is dropped (and what a resting palm has just painted)
+      if (g.kind === 'paint' && performance.now() - strokeStart.current < 350) useEditor.getState().cancelStroke()
       penId.current = e.pointerId
       pointers.current.clear()
       g.kind = 'none'
@@ -1025,7 +1030,7 @@ export default function MapEditor({ insets }: { insets: Insets }) {
     g.startY = p.y
     g.lastCell = null
     const t = useEditor.getState().tool
-    if (pointerRole(e.pointerType, penMode) === 'move') {
+    if (pointerRole(e.pointerType, fingerMoves(folded)) === 'move') {
       // pen mode: a finger only moves (and with two fingers zooms) the map, whatever tool is chosen
       hover.current = null
       g.kind = 'pan'
@@ -1050,6 +1055,11 @@ export default function MapEditor({ insets }: { insets: Insets }) {
     } else if (t === 'pan') {
       g.kind = 'pan'
     } else {
+      if (folded && t === 'line' && !useEditor.getState().activeLineId) {
+        // no line chosen and no menu to choose one: the finger goes on with the line it touches
+        const near = nearestLegAny(useEditor.getState().doc, toLattice(p), Math.max(1.2, 26 / view.current.s))
+        if (near) useEditor.getState().setActiveLine(near.lineId)
+      }
       const wp: { lineId: string; k: number; j: number } | null = t === 'line' ? hitWaypoint(p) : null
       const stNow = useEditor.getState()
       const hitSt = t === 'station' ? hitStation(p) : null
@@ -1163,7 +1173,8 @@ export default function MapEditor({ insets }: { insets: Insets }) {
         st.movePoi(d.id, c.x, c.y)
       }
     } else if (g.kind === 'tap') {
-      if (Math.hypot(p.x - g.startX, p.y - g.startY) > 8) g.kind = 'pan'
+      // with the menu put away one finger never moves the map: the tool acts where the finger lifts
+      if (!(folded && e.pointerType === 'touch') && Math.hypot(p.x - g.startX, p.y - g.startY) > 8) g.kind = 'pan'
     }
     draw()
   }
@@ -1180,7 +1191,7 @@ export default function MapEditor({ insets }: { insets: Insets }) {
     pointers.current.delete(e.pointerId)
     useDockFade.getState().setDrawing(false)
     if (e.pointerType !== 'mouse') hover.current = null
-    if (g.kind === 'tap' && Math.hypot(p.x - g.startX, p.y - g.startY) <= 8) handleTap(p)
+    if (g.kind === 'tap' && e.type === 'pointerup') handleTap(p)
     if (g.kind === 'wp') {
       const d = wpDrag.current
       wpDrag.current = null

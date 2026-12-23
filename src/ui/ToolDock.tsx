@@ -957,6 +957,27 @@ function PoiPanel() {
   )
 }
 
+/** While the menu is put away: the chosen tool as a symbol at the bottom left. A tap brings the menu back. */
+export function ToolBadge({ onOpen }: { onOpen: () => void }) {
+  const tool = useEditor((s) => s.tool)
+  const poiKind = useEditor((s) => s.poiKind)
+  const def = TOOLBOXES.flatMap((b) => b.tools).find((t) => t.id === tool && (!t.poi || t.poi === poiKind))
+  const label = `Gewählt: ${def?.label ?? 'Bewegen'}. Menü einblenden`
+  return (
+    <motion.button
+      initial={{ opacity: 0, scale: 0.6 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={spring}
+      onClick={onOpen}
+      aria-label={label}
+      title={label}
+      className="btn-primary pointer-events-auto grid h-12 w-12 place-items-center self-start rounded-full text-accent-ink active:scale-90"
+    >
+      <Icon name={def?.icon ?? 'move'} size={22} />
+    </motion.button>
+  )
+}
+
 /** `onFold` puts the menu away; a button at the top right of the screen brings it back */
 export default function ToolDock({ onFold }: { onFold: () => void }) {
   const tool = useEditor((s) => s.tool)
