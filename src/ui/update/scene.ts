@@ -72,6 +72,9 @@ export interface FilmOptions {
 }
 
 export class UpdateFilm {
+  /** called when the head reaches a station (hit1..3) and the terminal (finale) */
+  onCue: (cue: 'hit1' | 'hit2' | 'hit3' | 'finale') => void = () => {}
+  private passed = 0
   /** the steps that are done (0..3); the head waits at the station of the next one */
   stage = 0
   private renderer: THREE.WebGLRenderer
@@ -605,6 +608,15 @@ void main() {
     return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35, metalness: 0.1 })
   }
 
+  get speed() {
+    return this.arrived < 0 ? this.v : 0
+  }
+
+  /** 0..1 along the line */
+  get way() {
+    return Math.min(1, this.head.value / END)
+  }
+
   setVersion(version: string) {
     const { ctx, tex } = this.versionSign
     this.plate(ctx, ctx.canvas.width, ctx.canvas.height, '', version ? `Version ${version}` : 'Neue Version', true)
@@ -835,10 +847,16 @@ void main() {
       this.head.value = Math.min(limit, this.head.value + this.v * dt)
       const h = this.headPos.value
       this.spark(this.v > 1 ? 3 : 1, h.x, h.y, h.z, 1.5)
+      if (this.passed < STOPS.length && this.head.value >= STOPS[this.passed] - 0.05) {
+        this.passed++
+        this.spark(60, h.x, h.y, h.z, 2.6)
+        this.onCue(`hit${this.passed}` as 'hit1' | 'hit2' | 'hit3')
+      }
       if (this.head.value >= END - 0.05) {
         this.head.value = END
         this.arrived = this.t
         this.spark(130, h.x, h.y, h.z, 3.4)
+        this.onCue('finale')
       }
     }
     this.place(dt)

@@ -1,3 +1,5 @@
+import { openingSound } from './sound'
+
 /**
  * The train doors that hide the reload. They are plain HTML with their own styles: the old version of the app closes them and leaves
  * the markup in the session storage, `index.html` of the new version puts it on the screen before anything else is loaded, and the
@@ -93,7 +95,9 @@ async function open() {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches
   // seen through the windows of the doors, the menu is still a step away
   if (app && !still) app.style.transform = 'scale(0.82)'
-  await Promise.race([document.fonts?.ready ?? Promise.resolve(), wait(1500)])
+  const [play] = await Promise.all([Promise.race([openingSound(), wait(1200).then(() => null)]), Promise.race([document.fonts?.ready ?? Promise.resolve(), wait(1500)])])
+  // `ready` belongs to 0.65 s of the sound
+  play?.()
   // the menu lets its parts fly in when it starts: give it a moment, and the eye one to read the display
   await wait(650)
   el.classList.add('ready')

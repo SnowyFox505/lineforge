@@ -5,6 +5,8 @@ import { APP_VERSION } from '../version'
 import { REDUCED_MOTION } from './netCanvas'
 import { shutDoors } from './update/doors'
 import { ENTER_TIME, holeAt } from './update/motion'
+import { filmSound } from './update/sound'
+import type { FilmSound } from './update/sound'
 import type { UpdateFilm } from './update/scene'
 import { clearAppCaches, fetchLatestVersion, loadFilm } from './updates'
 
@@ -30,6 +32,7 @@ export default function UpdateOverlay({ button }: { button: HTMLElement }) {
     let alive = true
     let raf = 0
     let film: UpdateFilm | null = null
+    let sound: FilmSound | null = null
     let version = APP_VERSION
     let stage = 0
     const css = getComputedStyle(document.documentElement)
@@ -53,10 +56,13 @@ export default function UpdateOverlay({ button }: { button: HTMLElement }) {
     const leave = async () => {
       if (leaving) return
       leaving = true
+      sound?.cue('shut')
       await shutDoors(version, accent)
       await work
       // a moment of riding along in the closed train
-      await sleep(350)
+      await sleep(sound ? 800 : 350)
+      sound?.fade()
+      if (sound) await sleep(200)
       if (alive) location.reload()
     }
 
@@ -101,12 +107,15 @@ export default function UpdateOverlay({ button }: { button: HTMLElement }) {
           rim.style.display = 'none'
           spin?.cancel()
         }
-        if (f.frame(dt, enter) > 0.72) void leave()
+        const board = f.frame(dt, enter)
+        if (f.way < 1) sound?.follow(t, f.speed, f.way)
+        if (board > 0.72) void leave()
       }
       raf = requestAnimationFrame(frame)
     }
 
     ;(async () => {
+      const listen = Promise.race([filmSound(), sleep(1500).then(() => null)])
       // the film has to be here before the offline copy goes; without it (no WebGL, chunk gone) the doors do the job alone
       if (!REDUCED_MOTION()) {
         try {
@@ -117,12 +126,19 @@ export default function UpdateOverlay({ button }: { button: HTMLElement }) {
           root.appendChild(canvas)
           film = new UpdateFilm(canvas, { accent, family: css.getPropertyValue('--font-sans').trim() || 'system-ui, sans-serif' })
           film.stage = stage
+          sound = await listen
+          if (!alive) return
+          film.onCue = (c) => sound?.cue(c)
           play(film, canvas)
+          sound?.cue('enter')
         } catch (e) {
           console.warn('update film not available', e)
         }
       }
-      if (!film) void leave()
+      if (!film) {
+        sound = await listen
+        void leave()
+      }
 
       const latest = await Promise.race([fetchLatestVersion(), sleep(800).then(() => null)])
       version = latest ?? APP_VERSION

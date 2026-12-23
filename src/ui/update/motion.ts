@@ -55,6 +55,6 @@ export const TOP_SPEED = 13
  * With every step done in time it never slows down on the way.
  */
 export function headSpeed(v: number, left: number, dt: number): number {
-  const brake = Math.sqrt(2 * 11 * Math.max(0, left))
+  const brake = Math.sqrt(2 * 16 * Math.max(0, left))
   return Math.max(0, Math.min(v + 9 * dt, TOP_SPEED, brake))
 }

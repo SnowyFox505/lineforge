@@ -17,6 +17,7 @@ import AppearanceSheet from '../ui/AppearanceSheet'
 import IdeaSheet from '../ui/IdeaSheet'
 import UpdateOverlay from '../ui/UpdateOverlay'
 import { openDoors } from '../ui/update/doors'
+import { wakeSound } from '../ui/update/sound'
 import WhatsNew from '../ui/WhatsNew'
 import NameQueuesEditor from '../ui/NameQueues'
 import type { NameQueues } from '../model/names'
@@ -174,7 +175,10 @@ function Home({ latest, count, go, onContinue }: { latest?: Saved; count: number
           variants={item}
           whileTap={{ scale: 0.94 }}
           onPointerEnter={() => void loadFilm().catch(() => undefined)}
-          onClick={(e) => setUpdating(e.currentTarget)}
+          onClick={(e) => {
+            wakeSound()
+            setUpdating(e.currentTarget)
+          }}
           className="glass relative flex items-center gap-2 rounded-full px-3.5 py-2.5 text-[13px] font-semibold"
           aria-label={updateAvailable ? 'App aktualisieren, es gibt eine neue Version' : 'App aktualisieren'}
         >

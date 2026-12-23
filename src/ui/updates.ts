@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { APP_BUILD } from '../version'
+import { loadSounds } from './update/sound'
 
 const SEEN_KEY = 'lineforge.seenVersion'
 
@@ -82,4 +83,7 @@ export async function clearAppCaches() {
 }
 
 /** The film is a chunk of its own (three.js); the button asks for it early, so it is there when it is pressed. */
-export const loadFilm = () => import('./update/scene')
+export const loadFilm = () => {
+  void loadSounds().catch(() => undefined)
+  return import('./update/scene')
+}
