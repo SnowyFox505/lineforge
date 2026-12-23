@@ -30,12 +30,12 @@ const pop = (x: number) => {
 
 const DECK = 0.9
 const GAUGE = 0.095
-const ROUTE = [[0, 6], [0, 0], [2.4, -10], [-2.6, -23], [2.6, -36], [0.4, -46], [0, -52], [0, -60], [0, -74]]
-/** where the steps stand along the line, and where the line ends */
+const ROUTE = [[0, 6], [0, 0], [2.4, -10], [-2.6, -23], [2.6, -34], [0, -41.5], [0, -44], [0, -52], [0, -62], [0, -76]]
+/** where the steps stand along the line, and where the line ends (the hall needs a straight line: its last bend is over at z = -44) */
 const STOPS = [14, 27, 40]
 const END = 62
 /** the hall of the terminal */
-const HALL = { from: END - 11, to: END + 5, r: 2.5 }
+const HALL = { from: END - 10, to: END + 5, r: 2.5 }
 /** the finale, in seconds after the head has arrived */
 const TURN = 1.35
 const TRAIN_IN = 0.45
@@ -324,7 +324,7 @@ void main() {
           // the start is there from the beginning, so the first look through the button already shows a town
           const at = s + d * 0.3 - 5 - r() * 2.4
           if (taken || d < clear || r() < 0.08) {
-            if (!taken && d > 1.2 && !nearHall) push(trees, x + (r() - 0.5) * 0.6, z + (r() - 0.5) * 0.6, 0.5 + r() * 0.25, 0.7 + r() * 0.4, 0.5 + r() * 0.25, at, greens[Math.floor(r() * 3)])
+            if (!taken && d > (nearStop ? 2.2 : 1.2) && !nearHall) push(trees, x + (r() - 0.5) * 0.6, z + (r() - 0.5) * 0.6, 0.5 + r() * 0.25, 0.7 + r() * 0.4, 0.5 + r() * 0.25, at, greens[Math.floor(r() * 3)])
             continue
           }
           // (no towers at the start: the camera comes down there)
@@ -368,6 +368,7 @@ void main() {
         idx.push(p, q, p + 4, q, q + 4, p + 4)
       }
     }
+    if (low !== high) idx.push(0, 2, 1, 0, 3, 2, n * 4, n * 4 + 1, n * 4 + 2, n * 4, n * 4 + 2, n * 4 + 3)
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
     g.setAttribute('aGrow', new THREE.Float32BufferAttribute(grow, 1))
@@ -422,14 +423,14 @@ void main() {
   // light runs along the finished line, after the head
   float pulse = pow(0.5 + 0.5 * sin(vS * 0.9 - uTime * 9.0), 8.0);
   ${soft
-    ? 'float a = pow(1.0 - abs(vSide), 2.0) * (0.13 + 0.8 * exp(-age * 0.8) + 0.12 * pulse) * exp(-vD * 0.03) * mix(1.0, 0.4, smoothstep(5.0, 12.0, age)); gl_FragColor = vec4(c * a, 1.0);'
+    ? 'float a = pow(1.0 - abs(vSide), 1.3) * (0.13 + 0.8 * exp(-age * 0.8) + 0.12 * pulse) * exp(-vD * 0.03) * mix(1.0, 0.4, smoothstep(5.0, 12.0, age)); gl_FragColor = vec4(c * a, 1.0);'
     : 'gl_FragColor = vec4(c * (0.8 + 0.5 * pulse + 1.4 * exp(-age)), 1.0);'}
   #include <colorspace_fragment>
 }`,
       })
     const hard = rail(false)
     for (const s of [-1, 1]) add(this.bar(0, END + 1.5, s * GAUGE, 0.014, DECK, DECK + 0.035), hard)
-    add(this.bar(0, END + 1.5, 0, 0.62, DECK + 0.012, DECK + 0.012), rail(true), 3)
+    add(this.bar(0, END + 1.5, 0, 0.335, DECK + 0.012, DECK + 0.012), rail(true), 3)
   }
 
   private box(w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material) {
@@ -484,29 +485,41 @@ void main() {
   }
 
   private buildStops() {
-    const stone = new THREE.MeshStandardMaterial({ color: '#b9b3a8', roughness: 0.9 })
+    const stone = new THREE.MeshStandardMaterial({ color: '#b9b3a8', roughness: 0.9, flatShading: true, side: THREE.DoubleSide })
     const steel = new THREE.MeshStandardMaterial({ color: '#39424f', roughness: 0.5, metalness: 0.4 })
-    const lamp = new THREE.MeshBasicMaterial({ color: '#ffe2ad' })
-    const roof = new THREE.MeshStandardMaterial({ color: '#8c93a3', roughness: 0.6, metalness: 0.2 })
-    const edge = new THREE.MeshBasicMaterial({ color: this.accent })
+    const lamp = new THREE.MeshBasicMaterial({ color: '#ffe2ad', side: THREE.DoubleSide })
+    const roof = new THREE.MeshStandardMaterial({ color: '#8c93a3', roughness: 0.6, metalness: 0.2, flatShading: true, side: THREE.DoubleSide })
+    const edge = new THREE.MeshBasicMaterial({ color: this.accent, side: THREE.DoubleSide })
     const names = ['Version suchen', 'Speicher leeren', 'Städte sichern']
     STOPS.forEach((s, i) => {
-      const p = this.at(s)
       const g = new THREE.Group()
-      for (const side of [-1, 1]) {
-        g.add(this.box(1.1, DECK + 0.1, 4.6, side * 0.96, (DECK + 0.1) / 2, 0, stone))
-        g.add(this.box(0.78, 0.05, 3.6, side * 1.3, DECK + 0.92, 0, roof))
-        g.add(this.box(0.05, 0.02, 3.4, side * 1.1, DECK + 0.885, 0, lamp))
-        g.add(this.box(0.02, 0.06, 3.6, side * 0.905, DECK + 0.92, 0, edge))
-        for (const z of [-1.3, 0, 1.3]) g.add(this.box(0.05, 0.85, 0.05, side * 1.3, DECK + 0.48, z, steel))
-        g.add(this.box(0.07, DECK + 2.3, 0.07, side * 1.62, (DECK + 2.3) / 2, 0.6, steel))
+      // platforms, roofs and their edges follow the bend of the line, so the track always has its room
+      const along = (half: number, side: number, width: number, low: number, high: number, m: THREE.Material) => {
+        const b = new THREE.Mesh(this.bar(s - half, s + half, side, width / 2, low, high), m)
+        b.frustumCulled = false
+        g.add(b)
       }
-      g.add(this.box(3.4, 0.07, 0.07, 0, DECK + 2.3, 0.6, steel))
+      for (const side of [-1, 1]) {
+        along(2.3, side * 0.99, 1.08, 0, DECK + 0.1, stone)
+        along(2.3, side * 0.5, 0.04, DECK + 0.1, DECK + 0.106, edge)
+        along(1.8, side * 1.3, 0.78, DECK + 0.895, DECK + 0.945, roof)
+        along(1.7, side * 1.1, 0.05, DECK + 0.875, DECK + 0.895, lamp)
+        along(1.8, side * 0.9, 0.02, DECK + 0.89, DECK + 0.95, edge)
+        for (const e of [-1.3, 0, 1.3]) {
+          const q = this.at(s + e, side * 1.3)
+          g.add(this.box(0.05, 0.85, 0.05, q.x, DECK + 0.48, q.z, steel))
+        }
+      }
+      const p = this.at(s - 0.6)
+      const gantry = new THREE.Group()
+      for (const side of [-1, 1]) gantry.add(this.box(0.07, DECK + 2.3, 0.07, side * 1.72, (DECK + 2.3) / 2, 0, steel))
+      gantry.add(this.box(3.5, 0.07, 0.07, 0, DECK + 2.3, 0, steel))
       const { mesh } = this.sign(2.9, 0.58, (c, W, H) => this.plate(c, W, H, String(i + 1), names[i]))
-      mesh.position.set(0, DECK + 1.95, 0.66)
-      g.add(mesh)
-      g.position.set(p.x, 0, p.z)
-      g.rotation.y = Math.atan2(-p.tx, -p.tz)
+      mesh.position.set(0, DECK + 1.95, 0.05)
+      gantry.add(mesh)
+      gantry.position.set(p.x, 0, p.z)
+      gantry.rotation.y = Math.atan2(-p.tx, -p.tz)
+      g.add(gantry)
       this.scene.add(g)
       // the sign has to be readable long before the head is there
       this.risers.push({ o: g, at: s - 13, drop: 3.4 })
@@ -526,18 +539,18 @@ void main() {
     const len = a - b
     const mid = (a + b) / 2
     for (const side of [-1, 1]) {
-      g.add(this.box(1.9, DECK + 0.1, len, side * 1.36, (DECK + 0.1) / 2, mid, stone))
+      g.add(this.box(1.9, DECK + 0.1, len, side * 1.4, (DECK + 0.1) / 2, mid, stone))
       const floor = new THREE.Mesh(new THREE.PlaneGeometry(1.9, len), tiles)
       floor.rotation.x = -Math.PI / 2
-      floor.position.set(side * 1.36, DECK + 0.101, mid)
+      floor.position.set(side * 1.4, DECK + 0.101, mid)
       g.add(floor)
       // lamps and benches
-      for (let z = b + 2.2; z < a; z += 3.2) {
+      for (let z = b + 2.2; z < a - 2; z += 3.2) {
         g.add(this.box(0.035, 0.95, 0.035, side * 1.95, DECK + 0.55, z, steel), this.box(0.3, 0.025, 0.05, side * 1.85, DECK + 1.02, z, lit))
         g.add(this.box(0.16, 0.03, 0.8, side * 1.95, DECK + 0.24, z + 1.5, wood), this.box(0.03, 0.16, 0.8, side * 2.03, DECK + 0.33, z + 1.5, wood))
         for (const e of [-0.3, 0.3]) g.add(this.box(0.12, 0.13, 0.03, side * 1.95, DECK + 0.165, z + 1.5 + e, steel))
       }
-      g.add(this.box(0.05, 0.012, len, side * 0.5, DECK + 0.104, mid, strip))
+      g.add(this.box(0.05, 0.012, len, side * 0.52, DECK + 0.104, mid, strip))
     }
     const rib = new THREE.TorusGeometry(HALL.r, 0.055, 6, 40, Math.PI)
     const tube = new THREE.TorusGeometry(HALL.r - 0.08, 0.018, 5, 40, Math.PI)
@@ -559,6 +572,10 @@ void main() {
     this.versionSign = { tex: sign.tex, ctx: sign.ctx }
     sign.mesh.position.set(0, DECK + 1.5, this.at(END).z - 1.6)
     g.add(sign.mesh, this.box(3, 0.82, 0.08, 0, DECK + 1.5, this.at(END).z - 1.66, steel))
+    // the end of the line
+    const stop = this.at(END + 2.3).z
+    g.add(this.box(0.5, 0.07, 0.08, 0, DECK + 0.2, stop, new THREE.MeshStandardMaterial({ color: '#c8322b', roughness: 0.6 })))
+    for (const e of [-0.13, 0.13]) g.add(this.box(0.05, 0.22, 0.2, e, DECK + 0.11, stop - 0.12, steel))
     this.scene.add(g)
     this.risers.push({ o: g, at: HALL.from - 15, drop: 4 })
     this.setVersion('')
