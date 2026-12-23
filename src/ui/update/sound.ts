@@ -38,9 +38,9 @@ export function loadSounds() {
 
 function makeContext(): AudioContext | null {
   try {
-    // on the iPhone: mix with music that is playing, and keep to the silent switch
+    // iPhone (iOS 16.4+): count as real playback, so the film is heard in silent mode too; music from other apps stops for it
     const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession
-    if (session) session.type = 'ambient'
+    if (session) session.type = 'playback'
     return new AudioContext()
   } catch {
     return null

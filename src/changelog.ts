@@ -28,6 +28,19 @@ export interface Release {
  */
 export const RELEASES: Release[] = [
   {
+    version: '0.44.2',
+    date: '2026-12-23',
+    headline: 'Filmton auch im Stummmodus',
+    changes: [
+      {
+        title: 'Aktualisieren mit Ton, auch wenn das iPhone stumm ist',
+        what: 'Der Ton beim Aktualisieren zählt auf dem iPhone jetzt als richtige Wiedergabe, wie Musik oder ein Video.',
+        how: 'Du musst nichts umstellen, nur die Lautstärke sollte nicht ganz unten sein. Läuft gerade Musik aus einer anderen App, hält sie dafür an.',
+        benefit: 'Du hörst den Film, ohne den Stummmodus auszuschalten.',
+      },
+    ],
+  },
+  {
     version: '0.44.1',
     date: '2026-12-23',
     headline: 'Zeichnen mit ausgeblendetem Menü',
