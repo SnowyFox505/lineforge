@@ -12,7 +12,7 @@ import type { Network3D } from './network3d'
  */
 export default function NightGlow({ net }: { net: Network3D }) {
   const material = useMemo(
-    () => new THREE.MeshBasicMaterial({ map: poolTexture() ?? undefined, color: '#ff9d45', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 }),
+    () => new THREE.MeshBasicMaterial({ map: poolTexture() ?? undefined, color: '#ff9d45', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2 }),
     [],
   )
   const pools = useMemo(() => {

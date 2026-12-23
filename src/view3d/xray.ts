@@ -58,7 +58,7 @@ export function xrayCompile(shader: THREE.WebGLProgramParametersWithUniforms) {
       `{
         vec2 xr = xrayState(vXrWorld);
         if (xr.x < 0.999 && xr.x < xrayDither(gl_FragCoord.xy)) discard;
-        outgoingLight += uXrRim * xr.y * 1.6;
+        outgoingLight += uXrRim * xr.y * 0.4;
       }
       #include <opaque_fragment>`,
     )

@@ -100,10 +100,16 @@ function mulberry32(seed: number) {
   }
 }
 
-let landTexture: HTMLCanvasElement | null = null
+const landTextures = new Map<string, HTMLCanvasElement>()
 
-export function getLandTexture(): HTMLCanvasElement {
-  if (landTexture) return landTexture
+/** The land of the 2D map: deep green-teal, lighter moss, slightly warmer patches */
+export const getLandTexture = () => landTextureOf([30, 66, 52], [46, 96, 68], [58, 106, 66])
+
+/** Soft organic land tones between two colours, with patches of a third one (cached per colours). */
+export function landTextureOf(lo: number[], hi: number[], warm: number[]): HTMLCanvasElement {
+  const key = [lo, hi, warm].join('|')
+  const hit = landTextures.get(key)
+  if (hit) return hit
   const S = 384
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = S
@@ -120,9 +126,6 @@ export function getLandTexture(): HTMLCanvasElement {
     return { ...o, grid }
   })
   const smooth = (t: number) => t * t * (3 - 2 * t)
-  const lo = [30, 66, 52] // deep green-teal
-  const hi = [46, 96, 68] // lighter moss
-  const warm = [58, 106, 66] // slightly warmer patches
   for (let y = 0; y < S; y++) {
     for (let x = 0; x < S; x++) {
       let v = 0
@@ -153,7 +156,7 @@ export function getLandTexture(): HTMLCanvasElement {
     }
   }
   ctx.putImageData(img, 0, 0)
-  landTexture = canvas
+  landTextures.set(key, canvas)
   return canvas
 }
 
@@ -281,7 +284,7 @@ function drawMountains(ctx: CanvasRenderingContext2D, mask: Uint8Array | undefin
 }
 
 /** Runways, taxiway, apron, terminal and hangars of an airport (layout shared with the 3D view). */
-function drawAirport(ctx: CanvasRenderingContext2D, zones: ZoneGfx, s: number) {
+export function drawAirport(ctx: CanvasRenderingContext2D, zones: ZoneGfx, s: number) {
   for (const a of zones.airports) {
     if (a.x1 - a.x0 < 6 && a.y1 - a.y0 < 6) continue
     const l = airportLayout(a)

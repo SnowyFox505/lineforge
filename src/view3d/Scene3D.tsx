@@ -1,13 +1,12 @@
 import { Canvas, useThree } from '@react-three/fiber'
 import { AnimatePresence } from 'motion/react'
 import { OrbitControls, AdaptiveDpr } from '@react-three/drei'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import ShrinkOverlay from './ShrinkOverlay'
 import { loadView, saveCamView } from '../ui/viewMemory'
 import * as THREE from 'three'
-import { buildTerrainPaths, drawTerrain } from '../editor2d/terrainRender'
-import { useZoneLook } from '../editor2d/zoneLook'
-import { buildZoneGfx } from '../editor2d/zoneGfx'
+import { paintGround } from './ground3d'
+import { landMaterial, waterMaterial } from './landMaterial'
 import { makeSampler } from '../model/terrainField'
 import type { CityDoc } from '../model/types'
 import { useEditor } from '../store/editorStore'
@@ -34,7 +33,6 @@ import FollowHud from './FollowHud'
 import { followState } from './follow'
 import TouchRig, { TOUCHES } from './TouchRig'
 import KeyMove from './KeyMove'
-import { xrayMaterial } from './xray'
 import Trains3D from './Trains3D'
 
 const c = (hex: string) => new THREE.Color(hex)
@@ -89,8 +87,8 @@ function buildTerrain(doc: CityDoc, field: Float32Array, carve: (x: number, z: n
   const sp: number[] = []
   const sc: number[] = []
   const si: number[] = []
-  const top = c('#27483f')
-  const bottom = c('#070d0e')
+  const top = c('#6b5a45')
+  const bottom = c('#2a241f')
   const wall = (pts: [number, number, number][]) => {
     const base = sp.length / 3
     for (const [x, y, z] of pts) {
@@ -139,14 +137,9 @@ function buildWater(size: number, field: Float32Array) {
   return g
 }
 
-/** The smooth 2D map is rendered once into a texture, so 3D and 2D look identical. */
+/** The ground is painted once into a texture (see ground3d.ts). */
 function buildTexture(doc: CityDoc) {
-  const res = Math.min(2048, doc.size * 8)
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = res
-  const ctx = canvas.getContext('2d')!
-  drawTerrain(ctx, { ox: 0, oy: 0, s: res / doc.size }, doc.size, buildTerrainPaths(doc.terrain, doc.size), res, res, true, buildZoneGfx(doc))
-  const tex = new THREE.CanvasTexture(canvas)
+  const tex = new THREE.CanvasTexture(paintGround(doc))
   tex.colorSpace = THREE.SRGBColorSpace
   tex.anisotropy = 8
   return tex
@@ -164,14 +157,14 @@ function Terrain({ doc, net, see }: { doc: CityDoc; net: Network3D; see: boolean
     [mountains, net],
   )
   const { geo, skirt } = useMemo(() => buildTerrain(doc, net.field, net.carve, rise), [doc.size, net.field, net.carve, rise]) // eslint-disable-line react-hooks/exhaustive-deps
-  const zoneWeight = useZoneLook((s) => s.weight)
-  const zoneOutline = useZoneLook((s) => s.outline)
-  const tex = useMemo(() => buildTexture(doc), [doc.terrain, doc.zoneGrid, doc.zones, doc.size, zoneWeight, zoneOutline]) // eslint-disable-line react-hooks/exhaustive-deps
+  const tex = useMemo(() => buildTexture(doc), [doc.terrain, doc.zoneGrid, doc.zones, doc.size]) // eslint-disable-line react-hooks/exhaustive-deps
+  // a big picture: give its memory back when the ground is painted anew
+  useEffect(() => () => tex.dispose(), [tex])
   const water = useMemo(() => buildWater(doc.size, net.field), [doc.size, net.field])
   return (
-    <group>
-      <mesh geometry={geo}>
-        <meshStandardMaterial key={see ? 'see' : 'solid'} map={tex} color={see ? '#46505e' : '#ffffff'} roughness={0.95} metalness={0} transparent={see} opacity={see ? 0.3 : 1} depthWrite={!see} {...xrayMaterial} />
+    <group userData={{ noShadow: true }}>
+      <mesh geometry={geo} receiveShadow>
+        <meshStandardMaterial key={see ? 'see' : 'solid'} map={tex} color={see ? '#46505e' : '#ffffff'} roughness={0.95} metalness={0} transparent={see} opacity={see ? 0.3 : 1} depthWrite={!see} {...landMaterial} />
       </mesh>
       <mesh geometry={skirt}>
         <meshStandardMaterial key={see ? 'see' : 'solid'} vertexColors roughness={1} side={THREE.DoubleSide} transparent={see} opacity={see ? 0.3 : 1} />
@@ -182,8 +175,8 @@ function Terrain({ doc, net, see }: { doc: CityDoc; net: Network3D; see: boolean
         <meshStandardMaterial color="#3b3229" roughness={1} />
       </mesh>
       {/* water surface */}
-      <mesh geometry={water}>
-        <meshStandardMaterial color="#3fb2e6" transparent opacity={0.4} roughness={0.08} metalness={0.25} depthWrite={false} {...xrayMaterial} />
+      <mesh geometry={water} receiveShadow>
+        <meshStandardMaterial color="#2f8fae" transparent opacity={0.72} roughness={0.16} metalness={0} depthWrite={false} {...waterMaterial} />
       </mesh>
     </group>
   )
@@ -322,7 +315,6 @@ export default function Scene3D() {
   const cam = useInitialCamera(doc)
   const net = useMemo(() => netFor(doc), [doc])
   if (import.meta.env.DEV) (window as unknown as { __net: unknown }).__net = net
-  const skyRef = useRef<HTMLDivElement>(null)
   const [auto, setAuto] = useState(false)
   const [see, setSee] = useState(false)
   // speed and pause belong to the world (they stay when you switch views)
@@ -335,12 +327,12 @@ export default function Scene3D() {
   world.speedIdx = speedIdx
 
   return (
-    <div ref={skyRef} className={`absolute inset-0 ${editId ? 'invisible' : ''}`} style={{ background: 'radial-gradient(ellipse at 50% 38%, #1a2a3a 0%, #0a1017 55%, #06080c 100%)' }}>
-      <Canvas frameloop={editId ? 'never' : 'always'} camera={{ position: cam.position, fov: 42, near: 1, far: Math.max(600, doc.size * 4) }} gl={{ alpha: true, antialias: true, powerPreference: 'high-performance' }} dpr={[1, 2]} performance={{ min: 0.55 }}>
+    <div className={`absolute inset-0 ${editId ? 'invisible' : ''}`} style={{ background: 'radial-gradient(ellipse at 50% 38%, #1a2a3a 0%, #0a1017 55%, #06080c 100%)' }}>
+      <Canvas shadows="percentage" frameloop={editId ? 'never' : 'always'} camera={{ position: cam.position, fov: 42, near: 1, far: Math.max(600, doc.size * 4) }} gl={{ alpha: true, antialias: true, powerPreference: 'high-performance', toneMapping: THREE.NeutralToneMapping }} dpr={[1, 2]} performance={{ min: 0.55 }}>
         {/* while the camera moves the picture is drawn at a lower resolution, and sharp again once it rests */}
         <AdaptiveDpr />
         {/* sky, sun, moon, stars and light follow the game time */}
-        <DayNight sky={skyRef} size={doc.size} />
+        <DayNight size={doc.size} version={net} />
         <Terrain doc={doc} net={net} see={see} />
         {!see && <Buildings3D doc={doc} net={net} />}
         {!see && <Forests3D doc={doc} net={net} />}
@@ -350,7 +342,9 @@ export default function Scene3D() {
         <Stations net={net} />
         <NightGlow net={net} />
         <Pois3D net={net} />
-        <Trains3D net={net} />
+        <group userData={{ noShadow: true }}>
+          <Trains3D net={net} />
+        </group>
         <DevCam />
         <CamMemory cityId={doc.id} />
         <ShrinkOverlay />

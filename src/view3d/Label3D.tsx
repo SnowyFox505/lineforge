@@ -41,7 +41,7 @@ export default function Label3D({ text, position, height = 0.75 }: { text: strin
   })
   return (
     <sprite ref={ref} position={position} scale={[height * aspect, height, 1]} renderOrder={20}>
-      <spriteMaterial map={tex} transparent depthTest={false} />
+      <spriteMaterial map={tex} transparent depthTest={false} fog={false} toneMapped={false} />
     </sprite>
   )
 }

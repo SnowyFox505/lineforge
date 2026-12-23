@@ -46,6 +46,8 @@ export function matrixAt(x: number, y: number, z: number, yaw: number, sx: numbe
   return tmp.matrix.clone()
 }
 
+const tint = new THREE.Color()
+
 /** x-ray dissolve plus lit windows */
 const windowedXray = {
   onBeforeCompile: (shader: THREE.WebGLProgramParametersWithUniforms) => {
@@ -55,15 +57,19 @@ const windowedXray = {
   customProgramCacheKey: () => 'lf-xray-windows',
 }
 
-export function Boxes({ items, color, roughness = 0.9, metalness = 0, emissive, shape = 'box', geo, opacity, xray, windows }: { items: THREE.Matrix4[]; color: string; roughness?: number; metalness?: number; emissive?: number; shape?: 'box' | 'cyl'; geo?: THREE.BufferGeometry; opacity?: number; xray?: boolean; windows?: boolean }) {
+export function Boxes({ items, color, roughness = 0.9, metalness = 0, emissive, shape = 'box', geo, opacity, xray, windows, tints }: { items: THREE.Matrix4[]; color: string; /** a colour of its own for every item (then `color` should be white) */ tints?: string[]; roughness?: number; metalness?: number; emissive?: number; shape?: 'box' | 'cyl'; geo?: THREE.BufferGeometry; opacity?: number; xray?: boolean; windows?: boolean }) {
   const ref = useRef<THREE.InstancedMesh>(null)
   useLayoutEffect(() => {
     const m = ref.current
     if (!m) return
     items.forEach((mat, i) => m.setMatrixAt(i, mat))
     m.instanceMatrix.needsUpdate = true
+    if (tints) {
+      tints.forEach((t, i) => m.setColorAt(i, tint.set(t)))
+      if (m.instanceColor) m.instanceColor.needsUpdate = true
+    }
     m.computeBoundingSphere()
-  }, [items])
+  }, [items, tints])
   if (!items.length) return null
   return (
     <instancedMesh ref={ref} args={[undefined, undefined, items.length]} frustumCulled={false}>
