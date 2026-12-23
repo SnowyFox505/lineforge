@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { carOffsets, VEHICLES } from '../../model/vehicles'
 import type { PoiModel } from '../../model/poi'
-import { carGlassCompile, night, poolTexture, windowsCompile } from '../../view3d/night'
+import { night, poolTexture, windowsCompile } from '../../view3d/night'
 import { WHEEL } from '../../view3d/poiAttractions'
 import { kitMaterial } from '../../view3d/poiKit'
 import { poiPart } from '../../view3d/poiModels'
@@ -122,7 +122,7 @@ export class UpdateFilm {
       this.samples.push({ x: p.x, z: p.z, tx: d.x, tz: d.z })
     }
 
-    this.scene.fog = new THREE.Fog('#4a3a5e', 16, 62)
+    this.scene.fog = new THREE.Fog('#a4606a', 18, 74)
     this.buildSky()
     this.scene.add(new THREE.HemisphereLight('#7f8fd6', '#2b2430', 1.5))
     const sun = new THREE.DirectionalLight('#ff9a5c', 2.1)
@@ -421,8 +421,8 @@ void main() {
   // light runs along the finished line, after the head
   float pulse = pow(0.5 + 0.5 * sin(vS * 0.9 - uTime * 9.0), 8.0);
   ${soft
-    ? 'float a = pow(1.0 - abs(vSide), 2.0) * (0.34 + 0.9 * exp(-age * 0.7) + 0.2 * pulse) * exp(-vD * 0.03); gl_FragColor = vec4(c * a, 1.0);'
-    : 'gl_FragColor = vec4(c * (1.05 + 0.6 * pulse + 1.4 * exp(-age)), 1.0);'}
+    ? 'float a = pow(1.0 - abs(vSide), 2.0) * (0.13 + 0.8 * exp(-age * 0.8) + 0.12 * pulse) * exp(-vD * 0.03); gl_FragColor = vec4(c * a, 1.0);'
+    : 'gl_FragColor = vec4(c * (0.8 + 0.5 * pulse + 1.4 * exp(-age)), 1.0);'}
   #include <colorspace_fragment>
 }`,
       })
@@ -486,15 +486,18 @@ void main() {
     const stone = new THREE.MeshStandardMaterial({ color: '#b9b3a8', roughness: 0.9 })
     const steel = new THREE.MeshStandardMaterial({ color: '#39424f', roughness: 0.5, metalness: 0.4 })
     const lamp = new THREE.MeshBasicMaterial({ color: '#ffe2ad' })
+    const roof = new THREE.MeshStandardMaterial({ color: '#8c93a3', roughness: 0.6, metalness: 0.2 })
+    const edge = new THREE.MeshBasicMaterial({ color: this.accent })
     const names = ['Version suchen', 'Speicher leeren', 'Städte sichern']
     STOPS.forEach((s, i) => {
       const p = this.at(s)
       const g = new THREE.Group()
       for (const side of [-1, 1]) {
-        g.add(this.box(0.62, DECK + 0.1, 4.6, side * 0.72, (DECK + 0.1) / 2, 0, stone))
-        g.add(this.box(0.78, 0.05, 3.6, side * 0.84, DECK + 0.86, 0, steel))
-        g.add(this.box(0.05, 0.02, 3.4, side * 0.72, DECK + 0.825, 0, lamp))
-        for (const z of [-1.3, 0, 1.3]) g.add(this.box(0.05, 0.8, 0.05, side * 0.95, DECK + 0.45, z, steel))
+        g.add(this.box(1.1, DECK + 0.1, 4.6, side * 0.96, (DECK + 0.1) / 2, 0, stone))
+        g.add(this.box(0.78, 0.05, 3.6, side * 1.3, DECK + 0.92, 0, roof))
+        g.add(this.box(0.05, 0.02, 3.4, side * 1.1, DECK + 0.885, 0, lamp))
+        g.add(this.box(0.02, 0.06, 3.6, side * 0.905, DECK + 0.92, 0, edge))
+        for (const z of [-1.3, 0, 1.3]) g.add(this.box(0.05, 0.85, 0.05, side * 1.3, DECK + 0.48, z, steel))
         g.add(this.box(0.07, DECK + 2.3, 0.07, side * 1.62, (DECK + 2.3) / 2, 0.6, steel))
       }
       g.add(this.box(3.4, 0.07, 0.07, 0, DECK + 2.3, 0.6, steel))
@@ -515,12 +518,24 @@ void main() {
     const steel = new THREE.MeshStandardMaterial({ color: '#2d3644', roughness: 0.45, metalness: 0.5 })
     const lit = new THREE.MeshBasicMaterial({ color: '#ffe0a6' })
     const strip = new THREE.MeshBasicMaterial({ color: this.accent })
+    const wood = new THREE.MeshStandardMaterial({ color: '#9c6b43', roughness: 0.7 })
+    const tiles = this.tiles()
     const a = this.at(HALL.from).z
     const b = this.at(HALL.to).z
     const len = a - b
     const mid = (a + b) / 2
     for (const side of [-1, 1]) {
       g.add(this.box(1.9, DECK + 0.1, len, side * 1.36, (DECK + 0.1) / 2, mid, stone))
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(1.9, len), tiles)
+      floor.rotation.x = -Math.PI / 2
+      floor.position.set(side * 1.36, DECK + 0.101, mid)
+      g.add(floor)
+      // lamps and benches
+      for (let z = b + 2.2; z < a; z += 3.2) {
+        g.add(this.box(0.035, 0.95, 0.035, side * 1.95, DECK + 0.55, z, steel), this.box(0.3, 0.025, 0.05, side * 1.85, DECK + 1.02, z, lit))
+        g.add(this.box(0.16, 0.03, 0.8, side * 1.95, DECK + 0.24, z + 1.5, wood), this.box(0.03, 0.16, 0.8, side * 2.03, DECK + 0.33, z + 1.5, wood))
+        for (const e of [-0.3, 0.3]) g.add(this.box(0.12, 0.13, 0.03, side * 1.95, DECK + 0.165, z + 1.5 + e, steel))
+      }
       g.add(this.box(0.05, 0.012, len, side * 0.5, DECK + 0.104, mid, strip))
     }
     const rib = new THREE.TorusGeometry(HALL.r, 0.055, 6, 40, Math.PI)
@@ -548,6 +563,30 @@ void main() {
     this.setVersion('')
   }
 
+  /** polished tiles with a rough strip along the edge */
+  private tiles() {
+    const c = document.createElement('canvas')
+    c.width = 512
+    c.height = 128
+    const g = c.getContext('2d')!
+    const r = rng(4)
+    for (let x = 0; x < 16; x++)
+      for (let y = 0; y < 4; y++) {
+        const v = 150 + r() * 34
+        g.fillStyle = `rgb(${v},${v * 0.97},${v * 0.92})`
+        g.fillRect(x * 32, y * 32, 32, 32)
+        g.strokeStyle = 'rgba(40,40,55,0.55)'
+        g.strokeRect(x * 32 + 0.5, y * 32 + 0.5, 32, 32)
+      }
+    const tex = new THREE.CanvasTexture(c)
+    tex.colorSpace = THREE.SRGBColorSpace
+    tex.wrapT = THREE.RepeatWrapping
+    tex.repeat.y = 34
+    tex.anisotropy = 8
+    this.own.push(tex)
+    return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35, metalness: 0.1 })
+  }
+
   setVersion(version: string) {
     const { ctx, tex } = this.versionSign
     this.plate(ctx, ctx.canvas.width, ctx.canvas.height, '', version ? `Version ${version}` : 'Neue Version', true)
@@ -558,8 +597,32 @@ void main() {
     const spec = VEHICLES.sbahn
     const paint = `#${this.accent.getHexString()}`
     const body = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.25 })
-    body.onBeforeCompile = carGlassCompile(new THREE.Color(GLASS))
-    body.customProgramCacheKey = () => 'lf-car-glass'
+    // so close to the train a flat bright window would look like paper: ceiling lamps above, seats and people below
+    body.onBeforeCompile = (shader) => {
+      shader.uniforms.uGlass = { value: new THREE.Color(GLASS) }
+      shader.vertexShader = 'varying vec3 vCar;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCar = position;')
+      shader.fragmentShader =
+        'varying vec3 vCar;\nuniform vec3 uGlass;\n' +
+        shader.fragmentShader.replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+  float pane = 1.0 - smoothstep(0.0, 0.06, distance(vColor.rgb, uGlass));
+  if (pane > 0.0) {
+    // what the eye sees 0.2 behind the glass moves with the eye
+    vec3 e = normalize(vViewPosition);
+    float x = vCar.x + e.x * 0.2;
+    float y = vCar.y - e.y * 0.2;
+    float seat = step(0.42, fract(x * 5.2)) * (1.0 - smoothstep(0.165, 0.175, y));
+    vec2 h = vec2(fract(x * 3.1 + 0.2) / 3.1 - 0.16, y - 0.2);
+    float who = step(0.45, fract(sin(floor(x * 3.1 + 0.2) * 91.7) * 437.5)) * max(1.0 - smoothstep(0.026, 0.03, length(h)), (1.0 - smoothstep(0.05, 0.055, abs(h.x))) * (1.0 - step(-0.035, h.y)));
+    float lamp = smoothstep(0.27, 0.3, y);
+    vec3 in_ = mix(vec3(0.5, 0.34, 0.17), vec3(0.78, 0.6, 0.36), smoothstep(0.12, 0.3, y)) + vec3(0.9, 0.8, 0.6) * lamp;
+    in_ = mix(in_, vec3(0.06, 0.07, 0.12), max(seat, who) * 0.85);
+    totalEmissiveRadiance += in_ * pane;
+  }`,
+        )
+    }
+    body.customProgramCacheKey = () => 'lf-film-car'
     const off = carOffsets(spec)
     off.forEach((o, i) => {
       const g = new THREE.Group()
@@ -615,10 +678,13 @@ void main() {
       }),
     )
     const car = this.cars[1].g
-    const z = spec.width / 2
+    // outside everything the model itself has on its wall
+    const shape = carGeometry(spec, 1, 'mid', paint)
+    shape.computeBoundingBox()
+    const z = shape.boundingBox!.max.z
     room.position.set(0, 0.03 + h / 2, z + 0.004)
     const leafMat = new THREE.MeshStandardMaterial({ color: '#1b2129', roughness: 0.4, metalness: 0.3 })
-    const pane = new THREE.MeshBasicMaterial({ color: '#ffd9a0' })
+    const pane = new THREE.MeshBasicMaterial({ color: '#c99a5c' })
     const seam = new THREE.MeshBasicMaterial({ color: this.accent })
     const leaves = [-1, 1].map((s) => {
       const leaf = this.box(w / 2, h + 0.01, 0.008, (s * w) / 4, 0.03 + h / 2, z + 0.01, leafMat)
@@ -692,8 +758,9 @@ void main() {
 
   /** puts everything where it belongs for the present head */
   private place(dt: number) {
+    if (this.arrived >= 0) this.head.value = END + Math.min(16, (this.t - this.arrived) * 11)
     const s = this.head.value
-    const p = this.at(s)
+    const p = this.at(Math.min(s, END))
     this.headPos.value.set(p.x, DECK + 0.06, p.z)
     const cold = this.arrived < 0 ? 1 : 1 - smooth((this.t - this.arrived) / 1.1)
     const flick = 0.85 + 0.15 * Math.sin(this.t * 47) * Math.sin(this.t * 31)
@@ -701,6 +768,12 @@ void main() {
     this.halo.position.copy(this.headPos.value)
     this.light.position.copy(this.headPos.value).y += 0.6
     this.light.intensity = 26 * cold * flick
+    if (cold < 0.5) {
+      // the fire is out: the same lamp now lights the hall for the train
+      this.light.color.set('#ffe3bd')
+      this.light.position.set(1.7, DECK + 1.7, this.at(END - 2).z + 0.6)
+      this.light.intensity = 11 * (1 - 2 * cold)
+    }
     this.core.scale.setScalar(0.85 * cold * flick + 0.001)
     this.halo.scale.setScalar(3.4 * cold * flick + 0.001)
     for (const r of this.risers) {
@@ -744,8 +817,8 @@ void main() {
     this.stepSparks(dt)
 
     // behind the head, a little to the side, looking ahead of it
-    const s = this.head.value
-    const a = this.at(Math.max(0, s - 4.6), 0.55 * Math.sin(s * 0.13))
+    const s = Math.min(END, this.head.value)
+    const a = this.at(Math.max(0, s - 4.6), 0.2 * Math.sin(s * 0.13))
     const b = this.at(s + 3.4)
     const cam = this.camera
     const sway = Math.sin(this.t * 0.9) * 0.05
@@ -780,7 +853,7 @@ void main() {
     const board = go * go * (1.7 - 0.7 * go)
     const wait = new THREE.Vector3(1.2, DECK + 0.46, stopZ - 0.5)
     cam.position.lerpVectors(chase, wait, turn)
-    cam.position.x = mix(cam.position.x, 0.27, board)
+    cam.position.x = mix(cam.position.x, 0.285, board)
     cam.position.y = mix(cam.position.y, DECK + 0.105 + 0.19, board)
     cam.position.z = mix(cam.position.z, stopZ, smooth((f - TRAIN_STOP + 0.5) / 1.1))
     // yaw: 0 = along the line, 90 degrees = towards the train, 165 = back along the track

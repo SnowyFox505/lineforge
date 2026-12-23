@@ -13,8 +13,8 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
 const CSS = `
 #lf-doors{position:fixed;inset:0;z-index:2147483000;overflow:hidden;pointer-events:auto;transform-origin:50% 46%;color:#fff;-webkit-user-select:none;user-select:none}
 #lf-doors *{box-sizing:border-box}
-#lf-doors .leaf{position:absolute;top:0;bottom:0;width:calc(50% + 1px);background:linear-gradient(90deg,#1a2029,#2c3542 22%,#252d39 60%,#1b222c);will-change:transform;transition:transform ${SHUT_MS}ms cubic-bezier(.62,0,.24,1)}
-#lf-doors .leaf::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,.014) 0 1px,transparent 1px 3px),linear-gradient(180deg,rgba(0,0,0,.42),transparent 18%,transparent 74%,rgba(0,0,0,.5))}
+#lf-doors .leaf{position:absolute;top:0;bottom:0;width:calc(50% + 1px);will-change:transform;transition:transform ${SHUT_MS}ms cubic-bezier(.62,0,.24,1)}
+#lf-doors .skin{position:absolute;inset:0;clip-path:polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,13% 21%,83% 21%,83% 73%,13% 73%,13% 21%);background:repeating-linear-gradient(90deg,rgba(255,255,255,.014) 0 1px,transparent 1px 3px),linear-gradient(180deg,rgba(0,0,0,.42),transparent 18%,transparent 74%,rgba(0,0,0,.5)),linear-gradient(90deg,#1a2029,#2c3542 22%,#252d39 60%,#1b222c)}
 #lf-doors .l{left:0;transform:translateX(-103%)}
 #lf-doors .r{right:0;transform:translateX(103%)}
 #lf-doors .r .face{transform:scaleX(-1)}
@@ -22,14 +22,14 @@ const CSS = `
 #lf-doors.shut .leaf{transform:none}
 #lf-doors .seal{position:absolute;top:0;bottom:0;right:0;width:11px;background:linear-gradient(90deg,#05070a,#2b323c 45%,#0a0d12 80%,#000)}
 #lf-doors .trim{position:absolute;top:0;bottom:0;right:11px;width:7px;background:var(--lfd);box-shadow:0 0 18px -2px var(--lfd)}
-#lf-doors .win{position:absolute;left:13%;right:17%;top:21%;bottom:27%;border-radius:clamp(22px,4vmin,44px);background:#05070b;box-shadow:0 0 0 7px #0b0e13,0 0 0 8.5px rgba(255,255,255,.16),0 3px 0 9px rgba(0,0,0,.35);overflow:hidden}
-#lf-doors .pane{position:absolute;inset:0;background:linear-gradient(180deg,#0b1220,#121b2e 55%,#0a0f1a)}
-#lf-doors .pane::after{content:"";position:absolute;inset:0;background:linear-gradient(112deg,transparent 30%,rgba(255,255,255,.1) 31%,rgba(255,255,255,.03) 44%,transparent 45%,transparent 52%,rgba(255,255,255,.06) 53%,transparent 60%)}
+#lf-doors .win{position:absolute;left:13%;right:17%;top:21%;bottom:27%;border-radius:clamp(22px,4vmin,44px);box-shadow:0 0 0 15px #0b0e13,0 0 0 16.5px rgba(255,255,255,.16),0 3px 0 18px rgba(0,0,0,.35);overflow:hidden}
+#lf-doors .pane{position:absolute;inset:0;background:linear-gradient(180deg,#0b1220,#121b2e 55%,#0a0f1a);opacity:0;transition:opacity .4s ease-in .3s}
+#lf-doors.shut .pane{opacity:1}
+#lf-doors .shine{position:absolute;inset:0;background:linear-gradient(112deg,transparent 30%,rgba(255,255,255,.1) 31%,rgba(255,255,255,.03) 44%,transparent 45%,transparent 52%,rgba(255,255,255,.06) 53%,transparent 60%)}
 #lf-doors .pass{position:absolute;top:-10%;bottom:-10%;width:55%;left:-80%;background:linear-gradient(90deg,transparent,rgba(255,214,150,.75) 45%,rgba(255,240,214,.95) 55%,transparent);transform:skewX(-9deg)}
 #lf-doors.shut .pass{animation:lfd-pass 1.5s linear ${SHUT_MS}ms infinite}
 #lf-doors .l .pass{animation-delay:${SHUT_MS - 120}ms!important}
 #lf-doors .r .face .pass{animation-direction:reverse!important}
-#lf-doors .day{position:absolute;inset:0;opacity:0;background:linear-gradient(180deg,#fff3d8,#ffd79a);transition:opacity .4s ease-out}
 #lf-doors .kick{position:absolute;left:13%;right:17%;bottom:7%;height:9%;border-radius:10px;background:repeating-linear-gradient(180deg,rgba(255,255,255,.09) 0 2px,transparent 2px 9px)}
 #lf-doors .knob{position:absolute;right:clamp(24px,5.2%,48px);top:52%;width:clamp(26px,5vmin,46px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 38% 32%,#4b5766,#151a21 70%);box-shadow:0 0 0 4px #0c1015,0 0 0 7px #ff5a4a,0 0 22px 2px rgba(255,90,74,.55);transition:box-shadow .2s}
 #lf-doors .head{position:absolute;left:0;right:0;top:0;height:calc(clamp(62px,12vh,108px) + env(safe-area-inset-top,0px));padding-top:env(safe-area-inset-top,0px);display:grid;place-items:center;background:linear-gradient(180deg,#343e4c,#1d242e 82%,#0d1116);box-shadow:0 12px 30px rgba(0,0,0,.6),inset 0 -2px 0 rgba(255,255,255,.07);transform:translateY(-110%);transition:transform ${SHUT_MS}ms cubic-bezier(.62,0,.24,1)}
@@ -42,7 +42,7 @@ const CSS = `
 #lf-doors.ready .led .b{transform:none}
 #lf-doors.ready .knob{box-shadow:0 0 0 4px #0c1015,0 0 0 7px #58e07a,0 0 26px 4px rgba(88,224,122,.7)}
 #lf-doors.ready .pass{animation:none;opacity:0}
-#lf-doors.ready .day{opacity:.9}
+#lf-doors.ready .pane{opacity:0;transition:opacity .5s ease-out}
 #lf-doors.open{animation:lfd-through ${OPEN_MS}ms cubic-bezier(.5,0,.35,1) forwards}
 #lf-doors.open .l{transform:translateX(-104%);transition:transform 1s cubic-bezier(.55,0,.2,1)}
 #lf-doors.open .r{transform:translateX(104%);transition:transform 1s cubic-bezier(.55,0,.2,1)}
@@ -52,7 +52,7 @@ const CSS = `
 `
 
 function markup(version: string, accent: string) {
-  const face = '<div class="face"><div class="win"><div class="pane"></div><div class="pass"></div><div class="day"></div></div><div class="kick"></div><div class="trim"></div><div class="seal"></div></div>'
+  const face = '<div class="face"><div class="skin"></div><div class="win"><div class="pane"></div><div class="pass"></div><div class="shine"></div></div><div class="kick"></div><div class="trim"></div><div class="seal"></div></div>'
   return (
     `<div id="${DOORS_ID}" class="shut" role="status" style="--lfd:${esc(accent)}"><style>${CSS}</style>` +
     `<div class="leaf l">${face}</div><div class="leaf r">${face}<div class="knob" style="right:auto;left:clamp(24px,5.2%,48px)"></div></div>` +
@@ -89,15 +89,20 @@ export function openDoors(): Promise<void> {
 async function open() {
   const el = document.getElementById(DOORS_ID)
   if (!el) return
+  const app = document.getElementById('root')?.firstElementChild as HTMLElement | null
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+  // seen through the windows of the doors, the menu is still a step away
+  if (app && !still) app.style.transform = 'scale(0.82)'
   await Promise.race([document.fonts?.ready ?? Promise.resolve(), wait(1500)])
   // the menu lets its parts fly in when it starts: give it a moment, and the eye one to read the display
   await wait(650)
   el.classList.add('ready')
-  await wait(620)
-  const app = document.getElementById('root')?.firstElementChild
+  await wait(700)
   // the camera walks out of the train: the frame passes by, the menu comes closer
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
-    app?.animate([{ transform: 'scale(0.82)' }, { transform: 'scale(0.84)', offset: 0.25 }, { transform: 'none' }], { duration: OPEN_MS + 150, easing: 'cubic-bezier(.4,0,.2,1)' })
+  if (app && !still) {
+    app.style.transform = ''
+    app.animate([{ transform: 'scale(0.82)' }, { transform: 'scale(0.84)', offset: 0.25 }, { transform: 'none' }], { duration: OPEN_MS + 150, easing: 'cubic-bezier(.4,0,.2,1)' })
+  }
   el.classList.add('open')
   await wait(OPEN_MS)
   el.remove()

@@ -56,7 +56,7 @@ export default function UpdateOverlay({ button }: { button: HTMLElement }) {
       await shutDoors(version, accent)
       await work
       // a moment of riding along in the closed train
-      await sleep(500)
+      await sleep(350)
       if (alive) location.reload()
     }
 
