@@ -28,6 +28,19 @@ export interface Release {
  */
 export const RELEASES: Release[] = [
   {
+    version: '0.44.0',
+    date: '2026-12-23',
+    headline: 'Aktualisieren ist jetzt eine Fahrt durch die 3D-Welt',
+    changes: [
+      {
+        title: 'Neue Animation beim Aktualisieren',
+        what: 'Du fliegst durch den Knopf in eine Stadt am Abend. Eine glühende Linie wird geschmiedet, Häuser wachsen aus dem Boden, und am Ende steigst du in einen Zug.',
+        how: 'Im Startmenü auf „Aktualisieren“ tippen. Jede Station auf der Strecke ist ein Schritt des Updates.',
+        benefit: 'Du siehst, was gerade passiert, und wenn die Zugtüren aufgehen, stehst du schon in der neuen Version.',
+      },
+    ],
+  },
+  {
     version: '0.43.0',
     date: '2026-12-23',
     headline: 'Eine ganz neue 3D-Welt: echte Häuser, Straßen, Schatten und lebendige Nächte',

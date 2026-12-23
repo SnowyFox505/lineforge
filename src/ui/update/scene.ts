@@ -327,7 +327,8 @@ void main() {
             if (!taken && d > 1.2 && !nearHall) push(trees, x + (r() - 0.5) * 0.6, z + (r() - 0.5) * 0.6, 0.5 + r() * 0.25, 0.7 + r() * 0.4, 0.5 + r() * 0.25, at, greens[Math.floor(r() * 3)])
             continue
           }
-          const tower = d > 3.4 && r() < 0.13
+          // (no towers at the start: the camera comes down there)
+          const tower = d > 3.4 && z < -7 && r() < 0.15
           const h = tower ? 2.6 + r() * 2.6 : 0.65 + r() * (d < 4 ? 0.75 : 1.5)
           push(houses, x, z, 1.02 + r() * 0.34, h, 1.02 + r() * 0.34, at, (tower ? glass : walls)[Math.floor(r() * (tower ? glass : walls).length)])
         }
@@ -344,11 +345,11 @@ void main() {
       this.scene.add(mesh)
     }
     make(houses, new THREE.BoxGeometry(1, 1, 1), this.growing(new THREE.MeshStandardMaterial({ roughness: 0.85 }), 'instances', true))
-    make(trees, new THREE.IcosahedronGeometry(0.5, 0), this.growing(new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), 'instances'))
+    make(trees, new THREE.IcosahedronGeometry(0.5, 1), this.growing(new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), 'instances'))
   }
 
-  /** a bar with a rectangular section that follows the line */
-  private bar(from: number, to: number, side: number, half: number, low: number, high: number) {
+  /** a bar with a rectangular section that follows the line; `ahead` = how far before the head it starts to rise */
+  private bar(from: number, to: number, side: number, half: number, low: number, high: number, ahead = 0) {
     const pos: number[] = []
     const grow: number[] = []
     const across: number[] = []
@@ -359,7 +360,7 @@ void main() {
       const a = this.at(s, side - half)
       const b = this.at(s, side + half)
       pos.push(a.x, high, a.z, b.x, high, b.z, b.x, low, b.z, a.x, low, a.z)
-      for (let k = 0; k < 4; k++) grow.push(s)
+      for (let k = 0; k < 4; k++) grow.push(s - ahead)
       across.push(-1, 1, 1, -1)
       if (i < n) for (let k = 0; k < (low === high ? 1 : 4); k++) {
         const p = i * 4 + k
@@ -383,13 +384,13 @@ void main() {
       mesh.renderOrder = order
       this.scene.add(mesh)
     }
-    add(this.bar(0, END + 5, 0, 0.36, DECK - 0.16, DECK), deck)
-    for (const s of [-1, 1]) add(this.bar(0, END + 5, s * 0.36, 0.025, DECK - 0.1, DECK + 0.07), deck)
-    // the arches of the viaduct are told by its pillars
+    add(this.bar(0, END + 5, 0, 0.36, DECK - 0.16, DECK, 7), deck)
+    for (const s of [-1, 1]) add(this.bar(0, END + 5, s * 0.36, 0.025, DECK - 0.1, DECK + 0.07, 6), deck)
+    // the viaduct rises just ahead of the head, which then welds the rails on it
     const at: number[] = []
     for (let s = 1; s < END + 5; s += 1.7) at.push(s)
     const pillars = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), this.growing(new THREE.MeshStandardMaterial({ color: '#7d7874', roughness: 0.95 }), 'instances'), at.length)
-    pillars.geometry.setAttribute('aGrow', new THREE.InstancedBufferAttribute(new Float32Array(at.map((s) => s - 0.5)), 1))
+    pillars.geometry.setAttribute('aGrow', new THREE.InstancedBufferAttribute(new Float32Array(at.map((s) => s - 8)), 1))
     at.forEach((s, i) => {
       const p = this.at(s)
       const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(p.tx, p.tz))
@@ -421,7 +422,7 @@ void main() {
   // light runs along the finished line, after the head
   float pulse = pow(0.5 + 0.5 * sin(vS * 0.9 - uTime * 9.0), 8.0);
   ${soft
-    ? 'float a = pow(1.0 - abs(vSide), 2.0) * (0.13 + 0.8 * exp(-age * 0.8) + 0.12 * pulse) * exp(-vD * 0.03); gl_FragColor = vec4(c * a, 1.0);'
+    ? 'float a = pow(1.0 - abs(vSide), 2.0) * (0.13 + 0.8 * exp(-age * 0.8) + 0.12 * pulse) * exp(-vD * 0.03) * mix(1.0, 0.4, smoothstep(5.0, 12.0, age)); gl_FragColor = vec4(c * a, 1.0);'
     : 'gl_FragColor = vec4(c * (0.8 + 0.5 * pulse + 1.4 * exp(-age)), 1.0);'}
   #include <colorspace_fragment>
 }`,
@@ -597,7 +598,7 @@ void main() {
     const spec = VEHICLES.sbahn
     const paint = `#${this.accent.getHexString()}`
     const body = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.25 })
-    // so close to the train a flat bright window would look like paper: ceiling lamps above, seats and people below
+    // so close to the train a flat bright window would look like paper: ceiling lamps above, seats below
     body.onBeforeCompile = (shader) => {
       shader.uniforms.uGlass = { value: new THREE.Color(GLASS) }
       shader.vertexShader = 'varying vec3 vCar;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCar = position;')
@@ -613,11 +614,9 @@ void main() {
     float x = vCar.x + e.x * 0.2;
     float y = vCar.y - e.y * 0.2;
     float seat = step(0.42, fract(x * 5.2)) * (1.0 - smoothstep(0.165, 0.175, y));
-    vec2 h = vec2(fract(x * 3.1 + 0.2) / 3.1 - 0.16, y - 0.2);
-    float who = step(0.45, fract(sin(floor(x * 3.1 + 0.2) * 91.7) * 437.5)) * max(1.0 - smoothstep(0.026, 0.03, length(h)), (1.0 - smoothstep(0.05, 0.055, abs(h.x))) * (1.0 - step(-0.035, h.y)));
     float lamp = smoothstep(0.27, 0.3, y);
-    vec3 in_ = mix(vec3(0.5, 0.34, 0.17), vec3(0.78, 0.6, 0.36), smoothstep(0.12, 0.3, y)) + vec3(0.9, 0.8, 0.6) * lamp;
-    in_ = mix(in_, vec3(0.06, 0.07, 0.12), max(seat, who) * 0.85);
+    vec3 in_ = mix(vec3(0.3, 0.19, 0.1), vec3(0.62, 0.45, 0.26), smoothstep(0.12, 0.3, y)) + vec3(0.5, 0.45, 0.35) * lamp;
+    in_ = mix(in_, vec3(0.06, 0.07, 0.12), seat * 0.85);
     totalEmissiveRadiance += in_ * pane;
   }`,
         )
@@ -672,6 +671,8 @@ void main() {
     c = vec3(0.6);
   }
   c *= 0.75 + 0.35 * (p.y + 0.16) / 0.32;
+  // soft corners
+  c *= mix(0.6, 1.0, smoothstep(0.0, 0.07, p.z + 0.34 + (t == q.z ? 1.0 : 0.0))) * mix(0.7, 1.0, smoothstep(0.0, 0.05, p.y + 0.16 + (t == q.y ? 1.0 : 0.0)));
   gl_FragColor = vec4(c, 1.0);
   #include <colorspace_fragment>
 }`,
@@ -684,11 +685,21 @@ void main() {
     const z = shape.boundingBox!.max.z
     room.position.set(0, 0.03 + h / 2, z + 0.004)
     const leafMat = new THREE.MeshStandardMaterial({ color: '#1b2129', roughness: 0.4, metalness: 0.3 })
-    const pane = new THREE.MeshBasicMaterial({ color: '#c99a5c' })
+    // the same light behind the glass as in the other windows
+    const shade = this.sign(1, 1, (g, W, H) => {
+      const fade = g.createLinearGradient(0, 0, 0, H)
+      fade.addColorStop(0, '#ebe5da')
+      fade.addColorStop(0.35, '#d9cdbd')
+      fade.addColorStop(0.75, '#b09c86')
+      fade.addColorStop(1, '#7d7685')
+      g.fillStyle = fade
+      g.fillRect(0, 0, W, H)
+    })
+    const pane = shade.mesh.material
     const seam = new THREE.MeshBasicMaterial({ color: this.accent })
     const leaves = [-1, 1].map((s) => {
       const leaf = this.box(w / 2, h + 0.01, 0.008, (s * w) / 4, 0.03 + h / 2, z + 0.01, leafMat)
-      leaf.add(this.box(w * 0.3, h * 0.44, 0.002, 0, h * 0.14, 0.0045, pane), this.box(0.004, h, 0.002, (-s * w) / 4 + s * 0.004, 0, 0.0045, seam))
+      leaf.add(this.box(w * 0.39, h * 0.74, 0.002, 0, h * 0.07, 0.0045, pane), this.box(0.004, h, 0.002, (-s * w) / 4 + s * 0.004, 0, 0.0045, seam))
       return leaf
     })
     car.add(room, ...leaves)
