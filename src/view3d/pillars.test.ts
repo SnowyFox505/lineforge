@@ -3,7 +3,7 @@ import { createCity } from '../model/factory'
 import { appendStation } from '../model/routing'
 import type { CityDoc, OperatorId } from '../model/types'
 import { buildNetwork3D } from './network3d'
-import { deckPiers } from './Tracks3D'
+import { deckPiers, deepTracks } from './Tracks3D'
 
 function station(doc: CityDoc, id: string, x: number, y: number, levels?: number): CityDoc {
   return { ...doc, stations: { ...doc.stations, [id]: { id, name: id, x, y, type: 'standard', levels } } }
@@ -61,5 +61,26 @@ describe('pillars', () => {
       }
     }
     expect(blocked).toBeGreaterThan(0)
+  })
+})
+
+describe('tunnel walls', () => {
+  it('know where a track runs deep under the ground, and only there', () => {
+    let d = createCity('T', 'creative', 160)
+    for (const [id, x, y] of [['a', 20, 80], ['b', 140, 80], ['c', 20, 40], ['e', 140, 40]] as [string, number, number][]) d = station(d, id, x, y)
+    d = line(d, 'U', 'ubahn', ['a', 'b'])
+    d = line(d, 'S', 'sbahn', ['c', 'e'])
+    const net = buildNetwork3D(d)
+    const near = deepTracks(net.lines)
+    const at = (id: string) => {
+      const ln = net.lines.find((l) => l.line.id === id)!
+      const j = Math.floor(ln.n / 2)
+      return [(ln.fx[j] + ln.fx[j + 1]) / 2, ln.cy[j], (ln.fz[j] + ln.fz[j + 1]) / 2] as const
+    }
+    const [x, y, z] = at('U')
+    expect(near(x, y, z, 0.1)).toBe(true)
+    expect(near(x, y + 2, z, 0.1)).toBe(false) // on the ground above it
+    expect(near(x, y, z + 3, 0.1)).toBe(false)
+    expect(near(...at('S'), 0.1)).toBe(false) // runs on the surface
   })
 })

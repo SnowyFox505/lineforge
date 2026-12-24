@@ -1,4 +1,4 @@
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { shownColor } from '../model/branchLook'
@@ -30,6 +30,7 @@ const SEGMENTS = 120
 /** The opened ground round a train that runs underground: the wall shows the layers of the soil (and the river, if one is cut), the floor lies under the tunnel. */
 export function Pit({ heightAt, floorY }: { heightAt: (x: number, z: number) => number; floorY: number }) {
   const root = useRef<THREE.Group>(null)
+  const disc = useRef<THREE.Mesh>(null)
   const geo = useMemo(() => {
     const g = new THREE.CylinderGeometry(1, 1, 1, SEGMENTS, 1, true)
     g.setAttribute('aBed', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count), 1))
@@ -97,7 +98,6 @@ export function Pit({ heightAt, floorY }: { heightAt: (x: number, z: number) => 
     pos.needsUpdate = bed.needsUpdate = true
     disc.current?.scale.set(r, r, 1)
   })
-  const disc = useRef<THREE.Mesh>(null)
   return (
     <group ref={root} visible={false} userData={{ noShadow: true }}>
       <mesh geometry={geo} material={wall} frustumCulled={false} raycast={() => {}} />
@@ -106,6 +106,79 @@ export function Pit({ heightAt, floorY }: { heightAt: (x: number, z: number) => 
       </mesh>
     </group>
   )
+}
+
+/**
+ * Fades the underground view in and out. Everything with `userData.glass` (the number is its drawing order) then wears a see-through
+ * twin of its material. The twins are compiled ahead, so that the switch does not stall; solid materials stay the normal case, because
+ * see-through ones are much dearer for a phone.
+ */
+export function SeeFade({ see }: { see: boolean }) {
+  const { gl, scene, camera } = useThree()
+  const twins = useRef(new Map<THREE.Mesh, { solid: THREE.Material; glass: THREE.Material }>())
+  const on = useRef(false)
+  const at = useRef(0)
+  /** frames until new twins are compiled: haze and lights have to be there first, they are part of the program */
+  const warm = useRef(0)
+
+  const wear = (glass: boolean) => {
+    on.current = glass
+    for (const [m, t] of twins.current) {
+      if (glass) {
+        // the solid one may have got a new picture or colour since
+        t.glass.copy(t.solid)
+        t.glass.transparent = true
+      }
+      m.material = glass ? t.glass : t.solid
+      m.renderOrder = glass ? (m.userData.glass as number) : 0
+    }
+  }
+
+  // after every change of the city: twins for new meshes, none for those that are gone
+  useEffect(() => {
+    const seen = new Set<THREE.Mesh>()
+    scene.traverse((o) => {
+      const m = o as THREE.Mesh
+      if (m.userData.glass === undefined) return
+      seen.add(m)
+      if (twins.current.has(m)) return
+      const solid = m.material as THREE.Material
+      const glass = solid.clone()
+      glass.onBeforeCompile = solid.onBeforeCompile
+      glass.customProgramCacheKey = solid.customProgramCacheKey
+      twins.current.set(m, { solid, glass })
+      warm.current = 20
+    })
+    for (const [m, t] of twins.current) {
+      if (seen.has(m)) continue
+      t.glass.dispose()
+      twins.current.delete(m)
+    }
+  })
+  useEffect(() => {
+    const all = twins.current
+    return () => {
+      xray.see.value = 0
+      for (const t of all.values()) t.glass.dispose()
+      all.clear()
+    }
+  }, [])
+
+  useFrame((_, dt) => {
+    const step = Math.min(dt, 0.1) / 0.9
+    const t = (at.current = Math.min(1, Math.max(0, at.current + (see ? step : -step))))
+    xray.see.value = t * t * (3 - 2 * t)
+    const glass = see || t > 0
+    if (glass !== on.current) wear(glass)
+    if (warm.current > 0 && --warm.current === 0 && !glass) {
+      wear(true)
+      gl.compile(scene, camera)
+      wear(false)
+    }
+    // while they fade they still hide what is behind them (else the ground would be drawn over the houses), later the lines show through
+    if (glass) for (const w of twins.current.values()) w.glass.depthWrite = xray.see.value < 0.6
+  })
+  return null
 }
 
 /** The lines as glowing bands in their colours: only in the underground view, light runs along them. */

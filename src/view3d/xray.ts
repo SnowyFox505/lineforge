@@ -178,7 +178,13 @@ export function xrayCompile(shader: THREE.WebGLProgramParametersWithUniforms, ki
     #include <clipping_planes_vertex>`
             : '#include <clipping_planes_vertex>',
       )
-  shader.fragmentShader = `#define XR_KIND ${n}\n` + FRAGMENT + shader.fragmentShader.replace('#include <opaque_fragment>', MAIN)
+  shader.fragmentShader =
+    `#define XR_KIND ${n}\n` +
+    FRAGMENT +
+    shader.fragmentShader
+      // the shadows of the houses end at the ground, they do not fall into the tunnels
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replaceAll('receiveShadow', '(receiveShadow && vXrWorld.y > -0.55)'))
+      .replace('#include <opaque_fragment>', MAIN)
 }
 
 /** Props for a material that takes part. */

@@ -1,7 +1,7 @@
-import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { Canvas, useThree } from '@react-three/fiber'
 import { AnimatePresence } from 'motion/react'
 import { OrbitControls, AdaptiveDpr } from '@react-three/drei'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import ShrinkOverlay from './ShrinkOverlay'
 import { loadView, saveCamView } from '../ui/viewMemory'
 import * as THREE from 'three'
@@ -33,8 +33,8 @@ import FollowHud from './FollowHud'
 import { followState } from './follow'
 import TouchRig, { TOUCHES } from './TouchRig'
 import KeyMove from './KeyMove'
-import { LineGlow, Pit } from './SeeThrough'
-import { xray, xrayMaterial } from './xray'
+import { LineGlow, Pit, SeeFade } from './SeeThrough'
+import { xrayMaterial } from './xray'
 import Trains3D from './Trains3D'
 
 const c = (hex: string) => new THREE.Color(hex)
@@ -161,7 +161,7 @@ function buildTexture(doc: CityDoc) {
   return tex
 }
 
-function Terrain({ doc, net, see }: { doc: CityDoc; net: Network3D; see: boolean }) {
+function Terrain({ doc, net }: { doc: CityDoc; net: Network3D }) {
   // mountains lift the ground, but never where a line runs: the rails stay in a valley
   const mountains = useMemo(() => buildMountains(doc), [doc.zoneGrid, doc.zones, doc.size]) // eslint-disable-line react-hooks/exhaustive-deps
   const rise = useMemo(
@@ -181,11 +181,11 @@ function Terrain({ doc, net, see }: { doc: CityDoc; net: Network3D; see: boolean
   const floorY = useMemo(() => LAND_Y - 0.05 + Math.min(UG_LIFT, ...net.lines.map((l) => l.cy.reduce((a, b) => Math.min(a, b), 0))), [net])
   return (
     <group userData={{ noShadow: true }}>
-      <mesh geometry={geo} receiveShadow>
-        <meshStandardMaterial key={see ? 'see' : 'solid'} map={tex} color="#ffffff" roughness={0.95} metalness={0} transparent={see} depthWrite={!see} {...landMaterial} />
+      <mesh geometry={geo} receiveShadow userData={{ glass: 0 }}>
+        <meshStandardMaterial map={tex} color="#ffffff" roughness={0.95} metalness={0} {...landMaterial} />
       </mesh>
-      <mesh geometry={skirt}>
-        <meshStandardMaterial key={see ? 'see' : 'solid'} vertexColors roughness={1} side={THREE.DoubleSide} transparent={see} depthWrite={!see} {...xrayMaterial('ghost')} />
+      <mesh geometry={skirt} userData={{ glass: 0 }}>
+        <meshStandardMaterial vertexColors roughness={1} side={THREE.DoubleSide} {...xrayMaterial('ghost')} />
       </mesh>
       {/* the underside: without it the x-ray view of a tunnel would look through the map into the sky */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, BASE_Y, 0]}>
@@ -194,7 +194,7 @@ function Terrain({ doc, net, see }: { doc: CityDoc; net: Network3D; see: boolean
       </mesh>
       <Pit heightAt={heightAt} floorY={floorY} />
       {/* water surface */}
-      <mesh geometry={water} receiveShadow>
+      <mesh geometry={water} receiveShadow renderOrder={0.5}>
         <meshStandardMaterial color="#2f8fae" transparent opacity={0.72} roughness={0.16} metalness={0} depthWrite={false} {...waterMaterial} />
       </mesh>
     </group>
@@ -328,26 +328,6 @@ function DevCam() {
   return null
 }
 
-/** Fades the underground view in and out; `glass` stays true until everything is solid again. */
-function SeeFade({ see, setGlass }: { see: boolean; setGlass: (v: boolean) => void }) {
-  const was = useRef(false)
-  const at = useRef(0)
-  useEffect(
-    () => () => {
-      xray.see.value = 0
-    },
-    [],
-  )
-  useFrame((_, dt) => {
-    const step = Math.min(dt, 0.1) / 0.9
-    const t = (at.current = Math.min(1, Math.max(0, at.current + (see ? step : -step))))
-    xray.see.value = t * t * (3 - 2 * t)
-    const glass = see || t > 0
-    if (glass !== was.current) setGlass((was.current = glass))
-  })
-  return null
-}
-
 export default function Scene3D() {
   const doc = useEditor((s) => s.doc)
   const editId = useEditor((s) => s.editStationId)
@@ -356,7 +336,6 @@ export default function Scene3D() {
   if (import.meta.env.DEV) (window as unknown as { __net: unknown }).__net = net
   const [auto, setAuto] = useState(false)
   const [see, setSee] = useState(false)
-  const [glass, setGlass] = useState(false)
   // speed and pause belong to the world (they stay when you switch views)
   const [running, setRunning] = useState(world.running)
   const [speedIdx, setSpeedIdx] = useState(world.speedIdx)
@@ -373,12 +352,12 @@ export default function Scene3D() {
         <AdaptiveDpr />
         {/* sky, sun, moon, stars and light follow the game time */}
         <DayNight size={doc.size} version={net} />
-        <SeeFade see={see} setGlass={setGlass} />
-        <Terrain doc={doc} net={net} see={glass} />
-        <Buildings3D doc={doc} net={net} glass={glass} />
-        <Forests3D doc={doc} net={net} glass={glass} />
+        <Terrain doc={doc} net={net} />
+        <Buildings3D doc={doc} net={net} />
+        <Forests3D doc={doc} net={net} />
         <Airports3D doc={doc} net={net} />
         <LineGlow net={net} />
+        <SeeFade see={see} />
         <LegPicker net={net} see={see} />
         <Tracks3D net={net} />
         <Stations net={net} />

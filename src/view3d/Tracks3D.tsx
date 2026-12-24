@@ -58,7 +58,7 @@ const windowedXray = {
   customProgramCacheKey: () => 'lf-xray-windows',
 }
 
-export function Boxes({ items, color, roughness = 0.9, metalness = 0, emissive, shape = 'box', geo, opacity, xray, glass, windows, tints }: { items: THREE.Matrix4[]; color: string; /** a colour of its own for every item (then `color` should be white) */ tints?: string[]; roughness?: number; metalness?: number; emissive?: number; shape?: 'box' | 'cyl'; geo?: THREE.BufferGeometry; opacity?: number; /** takes part in seeing through things */ xray?: XrayKind; /** see-through while the underground view is on */ glass?: boolean; windows?: boolean }) {
+export function Boxes({ items, color, roughness = 0.9, metalness = 0, emissive, shape = 'box', geo, opacity, xray, glass, windows, tints }: { items: THREE.Matrix4[]; color: string; /** a colour of its own for every item (then `color` should be white) */ tints?: string[]; roughness?: number; metalness?: number; emissive?: number; shape?: 'box' | 'cyl'; geo?: THREE.BufferGeometry; opacity?: number; /** takes part in seeing through things */ xray?: XrayKind; /** turns to glass in the underground view (SeeFade) */ glass?: boolean; windows?: boolean }) {
   const ref = useRef<THREE.InstancedMesh>(null)
   useLayoutEffect(() => {
     const m = ref.current
@@ -73,9 +73,9 @@ export function Boxes({ items, color, roughness = 0.9, metalness = 0, emissive, 
   }, [items, tints])
   if (!items.length) return null
   return (
-    <instancedMesh ref={ref} args={[undefined, undefined, items.length]} frustumCulled={false}>
+    <instancedMesh ref={ref} args={[undefined, undefined, items.length]} frustumCulled={false} userData={glass ? { glass: 1 } : undefined}>
       {geo ? <primitive object={geo} attach="geometry" /> : shape === 'box' ? <boxGeometry args={[1, 1, 1]} /> : <cylinderGeometry args={[1, 1, 1, 12]} />}
-      <meshStandardMaterial key={glass ? 'glass' : 'solid'} depthWrite={!glass} color={color} roughness={roughness} metalness={metalness} emissive={emissive ? color : '#000'} emissiveIntensity={emissive ?? 0} transparent={glass || opacity !== undefined} opacity={opacity ?? 1} {...(windows ? windowedXray : xray ? xrayMaterial(xray) : {})} />
+      <meshStandardMaterial color={color} roughness={roughness} metalness={metalness} emissive={emissive ? color : '#000'} emissiveIntensity={emissive ?? 0} transparent={opacity !== undefined} opacity={opacity ?? 1} {...(windows ? windowedXray : xray ? xrayMaterial(xray) : {})} />
     </instancedMesh>
   )
 }
@@ -100,10 +100,12 @@ export interface Bufs {
   cables: THREE.Matrix4[]
   concrete: THREE.Matrix4[]
   ceilings: THREE.Matrix4[]
+  /** floors of the tunnels */
+  slabs: THREE.Matrix4[]
   lamps: THREE.Matrix4[]
 }
 
-export const emptyBufs = (): Bufs => ({ ballast: [], rails: [], buffers: [], girders: [], posts: [], handrails: [], piers: [], walls: [], trench: [], roads: [], curbs: [], arcGroups: new Map(), iron: [], steel: [], cables: [], concrete: [], ceilings: [], lamps: [] })
+export const emptyBufs = (): Bufs => ({ ballast: [], rails: [], buffers: [], girders: [], posts: [], handrails: [], piers: [], walls: [], trench: [], roads: [], curbs: [], arcGroups: new Map(), iron: [], steel: [], cables: [], concrete: [], ceilings: [], slabs: [], lamps: [] })
 
 /** One track as a chain of short boxes that follows the (curved, possibly rising) sample points exactly. */
 export function addTrack(b: Bufs, X: number[], Z: number[], Y: number[], TX: number[], TZ: number[], buffers = true) {
@@ -280,8 +282,39 @@ export function addArches(b: Bufs, net: Network3D, ln: LineNet, d0: number, d1: 
   }
 }
 
-/** Tunnel box around the track where it runs under the ground (seen in the underground view). */
-function addTunnel(b: Bufs, ln: LineNet) {
+/** Every track deep under the ground as a set of points: is there one within `r` of a place? */
+export function deepTracks(lines: LineNet[]) {
+  const cells = new Map<string, [number, number, number][]>()
+  const put = (x: number, y: number, z: number) => {
+    const key = `${Math.floor(x)},${Math.floor(z)}`
+    const c = cells.get(key)
+    if (c) c.push([x, y, z])
+    else cells.set(key, [[x, y, z]])
+  }
+  const run = (x: ArrayLike<number>, y: ArrayLike<number>, z: ArrayLike<number>) => {
+    for (let i = 0; i < x.length - 1; i++) {
+      if (y[i] > UG_COVER + 0.12) continue
+      const steps = Math.max(1, Math.ceil(Math.hypot(x[i + 1] - x[i], z[i + 1] - z[i]) / 0.08))
+      for (let s = 0; s < steps; s++) put(x[i] + ((x[i + 1] - x[i]) * s) / steps, y[i], z[i] + ((z[i + 1] - z[i]) * s) / steps)
+    }
+  }
+  for (const ln of lines) {
+    run(ln.fx, ln.cy, ln.fz)
+    run(ln.bx, ln.cy, ln.bz)
+    for (const s of [...ln.sidings, ...ln.crossovers]) run(s.x, s.y, s.z)
+  }
+  return (x: number, y: number, z: number, r: number) => {
+    for (let i = Math.floor(x - r); i <= Math.floor(x + r); i++) {
+      for (let j = Math.floor(z - r); j <= Math.floor(z + r); j++) {
+        if (cells.get(`${i},${j}`)?.some((p) => Math.abs(p[1] - y) < 0.4 && Math.hypot(p[0] - x, p[2] - z) < r)) return true
+      }
+    }
+    return false
+  }
+}
+
+/** Tunnel box around the track where it runs under the ground (seen in the underground view). `onTrack`: no wall may stand on a track, where tunnels meet they open into each other. */
+function addTunnel(b: Bufs, ln: LineNet, onTrack: ReturnType<typeof deepTracks>) {
   // how far the tracks reach to either side of the axis: the tube widens where they fan out before a station
   const lo = new Float32Array(ln.n)
   const hi = new Float32Array(ln.n)
@@ -314,9 +347,12 @@ function addTunnel(b: Bufs, ln: LineNet) {
     const mid = [at(j, (lo[j] + hi[j]) / 2), at(j + 1, (lo[j + 1] + hi[j + 1]) / 2)]
     const wide = Math.max(hi[j] - lo[j], hi[j + 1] - lo[j + 1]) + SIDE * 2 + 0.12
     b.ceilings.push(boxAlong3(mid[0].x, ln.cy[j], mid[0].z, mid[1].x, ln.cy[j + 1], mid[1].z, wide, 0.1, RAIL_Y + 0.95 * RAIL, 0.06))
+    // the floor slab under the ballast
+    b.slabs.push(boxAlong3(mid[0].x, ln.cy[j], mid[0].z, mid[1].x, ln.cy[j + 1], mid[1].z, wide, 0.07, RAIL_Y - 0.1, 0.06))
     for (const [k, sgn] of [[lo, -1], [hi, 1]] as const) {
       const p = at(j, k[j] + SIDE * sgn)
       const q = at(j + 1, k[j + 1] + SIDE * sgn)
+      if ([0, 0.25, 0.5, 0.75, 1].some((t) => onTrack(p.x + (q.x - p.x) * t, ln.cy[j], p.z + (q.z - p.z) * t, 0.4 * RAIL))) continue
       // up into the ceiling, no gap
       b.walls.push(boxAlong3(p.x, ln.cy[j], p.z, q.x, ln.cy[j + 1], q.z, 0.1, 0.95 * RAIL + 0.14, RAIL_Y - 0.1, 0.06))
       // a lamp on alternating sides
@@ -396,6 +432,7 @@ function liftedRuns(ln: LineNet): { d0: number; d1: number }[] {
 export default function Tracks3D({ net }: { net: Network3D }) {
   const data = useMemo(() => {
     const b = emptyBufs()
+    const onTrack = deepTracks(net.lines)
     for (const ln of net.lines) {
       if (ln.line.operator === 'tram') {
         addRoad(b, ln)
@@ -418,7 +455,7 @@ export default function Tracks3D({ net }: { net: Network3D }) {
         if (leg?.profile === 'embankment') addArches(b, net, ln, run.d0, run.d1, 1.15, 'stone')
         else addDeck(b, net, ln, run.d0, run.d1)
       }
-      addTunnel(b, ln)
+      addTunnel(b, ln, onTrack)
       addTrenchWalls(b, ln)
     }
     return b
@@ -446,6 +483,7 @@ export default function Tracks3D({ net }: { net: Network3D }) {
       <Boxes items={data.cables} color="#cfd6de" roughness={0.5} metalness={0.3} xray="rail" />
       <Boxes items={data.concrete} color="#d7dce3" roughness={0.8} xray="rail" />
       <Boxes items={data.ceilings} color="#7d8591" roughness={0.9} xray="lid" />
+      <Boxes items={data.slabs} color="#5f6772" roughness={0.95} xray="rail" />
       <Boxes items={data.lamps} color="#ffe2ac" emissive={1.4} xray="lid" />
     </group>
   )
