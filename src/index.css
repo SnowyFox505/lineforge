@@ -43,12 +43,6 @@ body,
   -webkit-user-select: none;
 }
 
-/* the installed app on the iPhone, while iOS makes the page too short (see ui/appHeight.ts) */
-html[style*='--app-h'] .fixed.inset-0 {
-  bottom: auto;
-  height: var(--app-h);
-}
-
 input {
   user-select: text;
   -webkit-user-select: text;

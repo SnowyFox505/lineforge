@@ -42,10 +42,13 @@ import Trains3D from './Trains3D'
 
 const c = (hex: string) => new THREE.Color(hex)
 
+/** Points of the ground mesh per cell */
+const meshPoints = (size: number) => (size <= 256 ? 2 : 1)
+
 /** Smooth terrain with real river beds. Resolution doubles on small maps so the banks stay round. */
 function buildTerrain(doc: CityDoc, field: Float32Array, carve: (x: number, z: number, h: number) => number, rise: (u: number, v: number, x: number, z: number) => number) {
   const { size } = doc
-  const r = size <= 256 ? 2 : 1
+  const r = meshPoints(size)
   const m = size * r
   const n = m + 1
   const sample = makeSampler(field, size)
@@ -178,11 +181,24 @@ function Terrain({ doc, net }: { doc: CityDoc; net: Network3D }) {
   const { geo, skirt, heightAt } = useMemo(() => buildTerrain(doc, net.field, net.carve, rise), [doc.size, net.field, net.carve, rise]) // eslint-disable-line react-hooks/exhaustive-deps
   // the grass right behind the retaining walls: the ground mesh is hollowed out wider than the cutting
   const cover = useMemo(() => {
-    const pos = buildCover(net, (x, z) => net.uncarved(x, z) + rise(x + doc.size / 2, z + doc.size / 2, x, z))
+    const half = doc.size / 2
+    const cell = 1 / meshPoints(doc.size)
+    const base = (x: number, z: number) => {
+      const [a, b] = [Math.min(half, Math.max(-half, x)), Math.min(half, Math.max(-half, z))]
+      return net.uncarved(a, b) + rise(a + half, b + half, a, b)
+    }
+    const pos = buildCover(net, base, cell, half)
+    // lit like the ground around it: the slope between the neighbouring points of the mesh
+    const nor = new Float32Array(pos.length)
+    for (let i = 0; i < pos.length; i += 3) {
+      const [x, z] = [pos[i], pos[i + 2]]
+      const n = new THREE.Vector3(base(x - cell, z) - base(x + cell, z), 2 * cell, base(x, z - cell) - base(x, z + cell)).normalize()
+      n.toArray(nor, i)
+    }
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
     g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array((pos.length / 3) * 2).map((_, i) => (i % 2 ? 0.5 - pos[((i - 1) / 2) * 3 + 2] / doc.size : pos[(i / 2) * 3] / doc.size + 0.5)), 2))
-    g.computeVertexNormals()
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3))
     return g
   }, [doc.size, net, rise])
   useEffect(() => () => cover.dispose(), [cover])

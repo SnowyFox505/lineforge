@@ -45,9 +45,9 @@ export const RELEASES: Release[] = [
         benefit: 'Züge fahren nicht mehr durcheinander hindurch.',
       },
       {
-        title: 'Volle Bildschirmhöhe auf dem iPhone',
-        what: 'Behoben: Unten und rechts konnte ein dunkler Streifen bleiben.',
-        how: 'Die App vom Home-Bildschirm öffnen.',
+        title: '3D füllt die ganze Breite',
+        what: 'Behoben: Rechts neben der 3D-Ansicht konnte ein schmaler dunkler Streifen bleiben.',
+        how: 'Passiert von selbst.',
         benefit: 'Mehr Platz für deine Stadt.',
       },
     ],
