@@ -33,10 +33,10 @@ export const xray = {
  * What a material does: `solid` houses, trees, stations (window, pit, sinks in the underground view) · `ghost` the same, but it loses
  * its colours there · `ground` land and water (only the pit) · `rail` tracks and bridges (only the window: they show where a line
  * crosses above) · `lid` tunnel ceilings (gone when open) · `wall` tunnel walls (cut low when open) ·
- * `car` trains (never cut, only lit by the tunnel lamps)
+ * `car` trains (never cut, only lit by the tunnel lamps) · `end` the dark ends of an underground station (a lid that opens in front of the camera)
  */
-export type XrayKind = 'solid' | 'ghost' | 'ground' | 'rail' | 'lid' | 'wall' | 'car'
-const KINDS: XrayKind[] = ['solid', 'ghost', 'ground', 'rail', 'lid', 'wall', 'car']
+export type XrayKind = 'solid' | 'ghost' | 'ground' | 'rail' | 'lid' | 'wall' | 'car' | 'end'
+const KINDS: XrayKind[] = ['solid', 'ghost', 'ground', 'rail', 'lid', 'wall', 'car', 'end']
 
 const VERTEX = /* glsl */ `
 #define LF_XR
@@ -104,8 +104,11 @@ vec2 xrCut(vec3 w) {
 
 const MAIN = /* glsl */ `
 {
-#if XR_KIND == 4
+#if XR_KIND == 4 || XR_KIND == 7
   if (uXrOpen > 0.02) discard;
+#endif
+#if XR_KIND == 7
+  if (distance(vXrWorld, cameraPosition) < 3.0) discard;
 #endif
   vec2 xr = xrCut(vXrWorld);
   if (xr.x > 0.0) discard;

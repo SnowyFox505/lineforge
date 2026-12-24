@@ -441,7 +441,7 @@ function UndergroundShell({ layout, lift, editor }: { layout: StationLayout; lif
       {/* seen from the platform the tunnels run off into the dark (from inside a tunnel these walls do not exist) */}
       {!editor &&
         [-1, 1].map((s) => (
-          <mesh key={s} position={[(s * L) / 2, y0 + 0.55, 0]} rotation={[0, (-s * Math.PI) / 2, 0]} userData={{ xray: 'lid' }}>
+          <mesh key={s} position={[(s * L) / 2, y0 + 0.55, 0]} rotation={[0, (-s * Math.PI) / 2, 0]} userData={{ xray: 'end' }}>
             <planeGeometry args={[W, 1.4]} />
             <meshStandardMaterial color="#0b0d11" roughness={1} />
           </mesh>

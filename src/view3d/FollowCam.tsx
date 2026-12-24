@@ -43,6 +43,8 @@ export default function FollowCam() {
   const cur = useRef({ pos: new THREE.Vector3(), look: new THREE.Vector3() })
   const goal = useRef(new THREE.Vector3())
   const before = useRef(new THREE.Vector3())
+  /** where the train was one frame ago */
+  const train = useRef(new THREE.Vector3())
   const saved = useRef<{ minDistance: number; maxDistance: number; maxPolarAngle: number; enablePan: boolean; touches: Controls['touches'] } | null>(null)
 
   useEffect(() => {
@@ -148,6 +150,12 @@ export default function FollowCam() {
       } else {
         controls.maxDistance = saved.current.maxDistance
         cameraFor(st.followMode, followState.pos, followState.dir, followState.underground, rig.current)
+        // the driver's seat moves with the train: gliding after it would leave the camera inside the nose
+        const moved = before.current.copy(followState.pos).sub(train.current)
+        if (st.followMode === 'cockpit' && moved.length() < 1) {
+          cur.current.pos.add(moved)
+          cur.current.look.add(moved)
+        }
         // glide there; the cockpit view sticks to the train more tightly
         const k = 1 - Math.exp(-dt * (st.followMode === 'cockpit' ? 9 : 3.6))
         cur.current.pos.lerp(rig.current.position, k)
@@ -156,6 +164,7 @@ export default function FollowCam() {
         controls.target.copy(cur.current.look)
         camera.lookAt(cur.current.look)
       }
+      train.current.copy(followState.pos)
     } else if (saved.current) {
       // back to the free camera: hover over the spot where the train is, looking down at it (never from below the ground)
       const off = camera.position.clone().sub(followState.pos)
