@@ -89,13 +89,15 @@ export default function App() {
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-ink">
-      {gallery && (
-        <div className="absolute inset-0 z-50">
-          <Suspense fallback={null}>
-            <VehicleGallery onClose={() => (location.hash = '')} />
-          </Suspense>
-        </div>
-      )}
+      <AnimatePresence>
+        {gallery && (
+          <motion.div key="gallery" className="absolute inset-0 z-50 bg-ink" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.35 }}>
+            <Suspense fallback={<div className="grid h-full place-items-center text-white/50">Fahrzeuge werden bereitgestellt…</div>}>
+              <VehicleGallery onClose={() => (location.hash = '')} />
+            </Suspense>
+          </motion.div>
+        )}
+      </AnimatePresence>
       <AnimatePresence mode="wait" initial={false}>
         {screen === 'menu' ? (
           <motion.div key="menu" className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, scale: 1.03 }} transition={{ duration: 0.25 }}>

@@ -71,7 +71,7 @@ function Logo({ size = 46 }: { size?: number }) {
 
 function BackButton({ onClick }: { onClick: () => void }) {
   return (
-    <button onClick={onClick} className="glass grid h-12 w-12 place-items-center rounded-full active:scale-90" aria-label="Zurück">
+    <button onClick={onClick} className="glass grid h-12 w-12 shrink-0 place-items-center rounded-full active:scale-90" aria-label="Zurück">
       <Icon name="back" />
     </button>
   )
@@ -433,14 +433,14 @@ function Cities({ items, back, onOpen, refresh }: { items: Saved[]; back: () => 
       exit={{ opacity: 0, x: 40 }}
       transition={spring}
     >
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 max-sm:gap-2">
         <BackButton onClick={back} />
-        <h2 className="flex-1 text-2xl font-bold tracking-tight">Meine Städte</h2>
-        <button className="btn-soft flex items-center gap-2 rounded-full px-4 py-3 text-sm" onClick={() => (location.hash = '#fahrzeuge')}>
-          <Icon name="cube" size={17} /> Fahrzeuge
+        <h2 className="min-w-0 flex-1 whitespace-nowrap text-2xl font-bold tracking-tight max-sm:text-lg">Meine Städte</h2>
+        <button className="btn-soft flex shrink-0 items-center gap-2 rounded-full px-4 py-3 text-sm max-sm:px-3.5" onClick={() => (location.hash = '#fahrzeuge')}>
+          <Icon name="cube" size={17} className="max-sm:hidden" /> Fahrzeuge
         </button>
-        <button className="btn-soft flex items-center gap-2 rounded-full px-4 py-3 text-sm" onClick={() => fileRef.current?.click()}>
-          <Icon name="upload" size={17} /> Import
+        <button className="btn-soft flex shrink-0 items-center gap-2 rounded-full px-4 py-3 text-sm max-sm:px-3" onClick={() => fileRef.current?.click()}>
+          <Icon name="upload" size={17} /> <span className="max-sm:sr-only">Import</span>
         </button>
         <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => e.target.files?.[0] && importFile(e.target.files[0])} />
       </div>

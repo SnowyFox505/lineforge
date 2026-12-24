@@ -28,6 +28,25 @@ export interface Release {
  */
 export const RELEASES: Release[] = [
   {
+    version: '0.45.0',
+    date: '2026-12-24',
+    headline: 'Die Fahrzeuge haben eine eigene Bühne',
+    changes: [
+      {
+        title: 'Neue Fahrzeug-Halle',
+        what: 'Jeder Zug fährt aus dem Dunkel auf eine Bühne mit spiegelndem Boden, hinter ihm steht sein Name in großen Buchstaben. Das nächste Fahrzeug schiebt nach, wenn du weiterblätterst.',
+        how: 'Unter „Meine Städte“ oben auf „Fahrzeuge“ tippen. Mit den Pfeilen oder den kleinen Bildern wechselst du, mit dem Finger drehst du, mit zwei Fingern zoomst du.',
+        benefit: 'Alle Züge, U-Bahnen und Trams passen ins Bild und lassen sich in Ruhe ansehen.',
+      },
+      {
+        title: 'Blickwinkel, Licht, Farben und Vorführung',
+        what: 'Ganz, Front, Seite und Heck fliegen die Kamera zur passenden Stelle. Sonne und Mond schalten das Licht um. Die Farben lackieren den Zug jetzt wirklich um.',
+        how: 'Der Knopf mit dem Dreieck startet die Vorführung: Alle Fahrzeuge kommen nacheinander, ein Tipp beendet sie.',
+        benefit: 'Du siehst Einzelheiten und kannst Farben ausprobieren, bevor du eine Linie baust.',
+      },
+    ],
+  },
+  {
     version: '0.44.2',
     date: '2026-12-23',
     headline: 'Filmton auch im Stummmodus',

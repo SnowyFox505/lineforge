@@ -325,6 +325,28 @@ input[type='range'].hue-slider::-webkit-slider-thumb {
   pointer-events: none !important;
 }
 
+/* vehicle gallery on a wide screen (or a phone on its side): the panel stands at the right instead of covering the train */
+@media (min-width: 900px), (max-height: 560px) and (min-width: 640px) {
+  .gal-panel {
+    left: auto;
+    right: 12px;
+    width: 336px;
+    max-height: calc(100% - 24px);
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .gal-strip,
+  .gal-colours {
+    flex-wrap: wrap;
+  }
+  .gal-strip > button {
+    width: calc(50% - 4px);
+  }
+  .gal-shift {
+    margin-right: 348px;
+  }
+}
+
 /* ------------------------------------------------------------------------------------------------
    Light mode (data-theme="light" on <html>, see ui/theme.ts). The dark look is the base; here the colours that
    Tailwind reads from variables are turned around: every "white" veil and text becomes ink, so panels, borders and

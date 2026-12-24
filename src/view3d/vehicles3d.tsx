@@ -1054,13 +1054,14 @@ const lampWarm = new THREE.MeshStandardMaterial({ color: '#fff0c4', emissive: '#
 /**
  * One railcar in its own frame: +x is the direction of travel, origin at the car centre, rail level at y = 0 of BODY_Y.
  * `sign` is the material of the destination display (the head car of a model that has one); the owner changes its text.
+ * `paint` paints the car in exactly this colour, whatever the train colour setting says (showroom).
  */
-export function CarMesh({ spec, index, color, sign }: { spec: VehicleSpec; index: number; color: string; sign?: THREE.MeshBasicMaterial }) {
+export function CarMesh({ spec, index, color, sign, paint }: { spec: VehicleSpec; index: number; color: string; sign?: THREE.MeshBasicMaterial; paint?: string }) {
   const n = spec.lens.length
   const role: Role = n === 1 ? 'single' : index === 0 ? 'head' : index === n - 1 ? 'tail' : 'mid'
   // a train keeps the colours of its real model unless the player wants the line colour on it
   const tint = useTrainLook((s) => s.tint)
-  const paintColour = tint ? color : spec.livery
+  const paintColour = paint ?? (tint ? color : spec.livery)
   const geo = useMemo(() => carGeometry(spec, index, role, paintColour), [spec, index, role, paintColour])
   const len = spec.lens[index]
   const st = styleOf(spec)
@@ -1094,7 +1095,7 @@ export function CarMesh({ spec, index, color, sign }: { spec: VehicleSpec; index
 }
 
 /** A complete train standing along +x, centred on the origin (used by the station editor and the gallery). */
-export function TrainStatic({ spec, color, line = 'S5', dest = 'Hauptbahnhof' }: { spec: VehicleSpec; color: string; line?: string; dest?: string }) {
+export function TrainStatic({ spec, color, line = 'S5', dest = 'Hauptbahnhof', paint }: { spec: VehicleSpec; color: string; line?: string; dest?: string; paint?: string }) {
   const offs = carOffsets(spec)
   const sign = useMemo(() => makeSignMaterial(), [])
   setSign(sign, line, color, dest)
@@ -1102,7 +1103,7 @@ export function TrainStatic({ spec, color, line = 'S5', dest = 'Hauptbahnhof' }:
     <group>
       {offs.map((x, i) => (
         <group key={i} position={[x, 0, 0]}>
-          <CarMesh spec={spec} index={i} color={color} sign={sign} />
+          <CarMesh spec={spec} index={i} color={color} sign={sign} paint={paint} />
         </group>
       ))}
     </group>
