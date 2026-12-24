@@ -8,7 +8,7 @@ import { trainLength } from '../model/vehicles'
 import type { VehicleSpec } from '../model/vehicles'
 import { LAND_Y, RAIL_Y } from './heights'
 import { night, poolTexture, trainSpill } from './night'
-import { fitDistance, vehicleTitle } from './showroom'
+import { fitDistance, lettersBack, lettersTurn, vehicleTitle } from './showroom'
 import { ARCH_H, ARCH_STEP, archGeo, archGlowGeo, ARCHES, beamGeo, beamMat, LETTERS_BASE, LETTERS_H, LETTERS_W, makeFloor, makeLetters, SLEEPER_STEP, sleeperGeo, writeLetters } from './showroomFx'
 import { BODY_Y, frontMetrics, TrainStatic } from './vehicles3d'
 
@@ -359,13 +359,23 @@ function Stage({ spec, paint, accent, view, shot, dark, ride, insets, still }: P
       }
     } else w.out = Math.min(1, w.out + dt * (still ? 99 : 3))
     const flat = new THREE.Vector3(ctl.target.x - cam.position.x, 0, ctl.target.z - cam.position.z).normalize()
-    const back = 2.4 + Math.abs(flat.x) * len * 0.55
-    const seen = 2 * (dist + back) * Math.tan((FOV * Math.PI) / 360)
     // the letters must not grow out of the top of the picture
-    const foot = new THREE.Vector3(ctl.target.x + flat.x * back, FLOOR, ctl.target.z + flat.z * back).project(cam).y
-    const room = Math.max(seen * 0.12, (1 - 32 / size.height - foot) * (dist + back) * Math.tan((cam.fov * Math.PI) / 360) * 0.95)
-    const planeW = Math.min(room / w.share.h / (LETTERS_H / LETTERS_W), (seen * (size.width / size.height) * (freeW / size.width) * 0.9) / w.share.w, (seen * (freeH / size.height) * 0.46) / w.share.h / (LETTERS_H / LETTERS_W))
-    const planeH = planeW * (LETTERS_H / LETTERS_W)
+    const ratio = LETTERS_H / LETTERS_W
+    const widthAt = (back: number) => {
+      const seen = 2 * (dist + back) * Math.tan((FOV * Math.PI) / 360)
+      const foot = new THREE.Vector3(ctl.target.x + flat.x * back, FLOOR, ctl.target.z + flat.z * back).project(cam).y
+      const room = Math.max(seen * 0.12, (1 - 32 / size.height - foot) * (dist + back) * Math.tan((cam.fov * Math.PI) / 360) * 0.95)
+      return Math.min(room / w.share.h / ratio, (seen * (size.width / size.height) * (freeW / size.width) * 0.9) / w.share.w, (seen * (freeH / size.height) * 0.46) / w.share.h / ratio)
+    }
+    const base = 2.4 + Math.abs(flat.x) * len * 0.55
+    const back = lettersBack(flat.x, flat.z, dist, base, (widthAt(base) * w.share.w) / 2 / (dist + base))
+    const seen = 2 * (dist + back) * Math.tan((FOV * Math.PI) / 360)
+    const wide = widthAt(back)
+    const turn = lettersTurn(flat.x, flat.z, back, (wide * w.share.w) / 2)
+    // turned letters have one end nearer to the camera, which looks bigger: it has to fit as well
+    const nearer = ((wide * w.share.w) / 2) * Math.abs(turn.nx * flat.z - turn.nz * flat.x)
+    const planeW = wide * (1 - nearer / (dist + back))
+    const planeH = planeW * ratio
     // the train switches the letters on: the light follows its head across the picture
     if (letters.text === text) {
       if (still) w.reveal = 2
@@ -387,14 +397,15 @@ function Stage({ spec, paint, accent, view, shot, dark, ride, insets, still }: P
     lu.uReveal.value = w.reveal
     lu.uTime.value = w.time
     lu.uLit.value = lit
-    lu.uOut.value = ease(w.out)
+    // seen along the track they would only be a line, and beyond it they change sides
+    lu.uOut.value = ease(w.out) * THREE.MathUtils.smoothstep(Math.abs(flat.z), 0.04, 0.12)
     lu.uBg.value.copy(bg)
     lu.uTint.value.copy(w.tint)
     for (const m of [lettersMesh.current, lettersLow.current]) {
       if (!m) continue
-      m.position.set(ctl.target.x + flat.x * back, FLOOR + planeH * (0.5 - LETTERS_BASE / LETTERS_H), ctl.target.z + flat.z * back)
+      m.position.set(ctl.target.x + flat.x * back, FLOOR + planeH * (0.5 - LETTERS_BASE / LETTERS_H), ctl.target.z - Math.sign(turn.nz) * turn.side)
       m.scale.set(planeW, planeH, 1)
-      m.rotation.y = Math.atan2(-flat.x, -flat.z)
+      m.rotation.y = Math.atan2(turn.nx, turn.nz)
       m.visible = w.out > 0.01
     }
     if (halo.current) {

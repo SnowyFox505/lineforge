@@ -76,3 +76,28 @@ export function fitDistance(b: Box, az: number, el: number, fov: number, aspect:
       }
   return d
 }
+
+/** The letters keep this far away from the middle of the track: outside the light arches and their glow */
+export const LETTERS_CLEAR = 1.4
+
+/**
+ * How far behind the train the letters stand so that they never reach into the track. `fx`/`fz` = direction the camera looks
+ * (level, length 1, the track runs along x), `dist` to the train, `base` the distance they like best, `k` = half their width
+ * per unit of distance from the camera. They move back at most `EXTRA_BACK`; what is missing then is done by `lettersTurn`.
+ */
+const EXTRA_BACK = 5
+export function lettersBack(fx: number, fz: number, dist: number, base: number, k: number): number {
+  const gain = Math.abs(fz) - Math.abs(fx) * k
+  const need = gain > 0.001 ? (Math.abs(fx) * k * dist + LETTERS_CLEAR) / gain : Infinity
+  return Math.min(base + EXTRA_BACK, Math.max(base, need))
+}
+
+/**
+ * Which way the letters face (`nx`/`nz`, level, towards the camera) and how far beside the track their middle is (`side`).
+ * They look straight at the camera unless one end would then stand in the track: they turn along the track just as far as needed.
+ */
+export function lettersTurn(fx: number, fz: number, back: number, half: number): { nx: number; nz: number; side: number } {
+  const side = Math.max(Math.abs(fz) * back, LETTERS_CLEAR)
+  const across = Math.min(Math.abs(fx), (side - LETTERS_CLEAR) / half)
+  return { nx: -Math.sign(fx) * across, nz: (fz > 0 ? -1 : 1) * Math.sqrt(1 - across * across), side }
+}

@@ -111,7 +111,8 @@ export function writeLetters(l: ReturnType<typeof makeLetters>, word: string) {
   l.text = word
   l.map.needsUpdate = true
   l.mat.uniforms.uCount.value = text.length
-  return { w: g.measureText(text).width / LETTERS_W, h: (px * 0.7) / LETTERS_H }
+  const m = g.measureText(text)
+  return { w: m.width / LETTERS_W, h: m.actualBoundingBoxAscent / LETTERS_H } // with the caron of the Š
 }
 
 /**
