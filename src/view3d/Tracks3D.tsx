@@ -1,3 +1,4 @@
+import { useFrame } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { RAIL, TRAM } from '../model/scale'
@@ -7,6 +8,7 @@ import { windowsCompile } from './night'
 import { xrayCompile, xrayMaterial } from './xray'
 import type { XrayKind } from './xray'
 import { addBridge } from './Bridges3D'
+import type { Dips } from './giveWay'
 import { posOn, TRAM_DIP } from './network3d'
 import type { LineNet, Network3D, P } from './network3d'
 
@@ -58,7 +60,7 @@ const windowedXray = {
   customProgramCacheKey: () => 'lf-xray-windows',
 }
 
-export function Boxes({ items, color, roughness = 0.9, metalness = 0, emissive, shape = 'box', geo, opacity, xray, glass, windows, tints }: { items: THREE.Matrix4[]; color: string; /** a colour of its own for every item (then `color` should be white) */ tints?: string[]; roughness?: number; metalness?: number; emissive?: number; shape?: 'box' | 'cyl'; geo?: THREE.BufferGeometry; opacity?: number; /** takes part in seeing through things */ xray?: XrayKind; /** turns to glass in the underground view (SeeFade) */ glass?: boolean; windows?: boolean }) {
+export function Boxes({ items, color, roughness = 0.9, metalness = 0, emissive, shape = 'box', geo, opacity, xray, glass, windows, tints, dips, of }: { /** what the items belong to (`of` = number of the thing, per item): they sink with it when it makes way for a train */ dips?: Dips; of?: number[]; items: THREE.Matrix4[]; color: string; /** a colour of its own for every item (then `color` should be white) */ tints?: string[]; roughness?: number; metalness?: number; emissive?: number; shape?: 'box' | 'cyl'; geo?: THREE.BufferGeometry; opacity?: number; /** takes part in seeing through things */ xray?: XrayKind; /** turns to glass in the underground view (SeeFade) */ glass?: boolean; windows?: boolean }) {
   const ref = useRef<THREE.InstancedMesh>(null)
   useLayoutEffect(() => {
     const m = ref.current
@@ -71,6 +73,26 @@ export function Boxes({ items, color, roughness = 0.9, metalness = 0, emissive, 
     }
     m.computeBoundingSphere()
   }, [items, tints])
+  const members = useMemo(() => {
+    const map = new Map<number, number[]>()
+    of?.forEach((t, i) => map.get(t)?.push(i) ?? map.set(t, [i]))
+    return map
+  }, [of])
+  useFrame(() => {
+    const m = ref.current
+    if (!m || !dips?.changed.length) return
+    const a = m.instanceMatrix
+    let any = false
+    for (const t of dips.changed) {
+      const { base, top } = dips.things[t]
+      for (const i of members.get(t) ?? []) {
+        a.array[i * 16 + 13] = items[i].elements[13] - dips.value[t] * (top - base + 0.1)
+        a.addUpdateRange(i * 16 + 13, 1)
+        any = true
+      }
+    }
+    if (any) a.needsUpdate = true
+  })
   if (!items.length) return null
   return (
     <instancedMesh ref={ref} args={[undefined, undefined, items.length]} frustumCulled={false} userData={glass ? { glass: 1 } : undefined}>

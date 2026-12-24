@@ -6,6 +6,8 @@ import { urbanAlpha } from '../editor2d/zoneSoft'
 import type { UrbanKind } from '../editor2d/streets'
 import type { CityDoc } from '../model/types'
 import { WATER } from '../model/types'
+import type { Thing } from './giveWay'
+import { useDips } from './SeeThrough'
 import { Boxes } from './Tracks3D'
 import { UG_COVER } from '../model/profiles'
 import { poiModel, POI_FOOTPRINT } from '../model/poi'
@@ -267,43 +269,53 @@ export function gableGeometry(): THREE.BufferGeometry {
 /** The houses of the city and suburb areas: walls with windows, tiled gable roofs or flat roofs with a parapet. */
 export default function Buildings3D({ doc, net }: { doc: CityDoc; net: Network3D }) {
   const sets = useMemo(() => {
-    const walls = { items: [] as THREE.Matrix4[], tints: [] as string[] }
-    const roofs = { items: [] as THREE.Matrix4[], tints: [] as string[] }
-    const flats = { items: [] as THREE.Matrix4[], tints: [] as string[] }
+    const set = () => ({ items: [] as THREE.Matrix4[], tints: [] as string[], of: [] as number[] })
+    const walls = set()
+    const roofs = set()
+    const flats = set()
+    const things: Thing[] = []
     for (const b of buildBuildings(doc, net)) {
       const g = net.groundAt(b.x, b.z) - 0.03
       const villa = b.kind === 'suburb'
       const r2 = (b.rand * 7.31) % 1
+      const id = things.length
       walls.items.push(matrixOf(b, g))
+      walls.of.push(id)
       walls.tints.push(pick(villa ? VILLA_WALLS : b.h > 2.35 ? TOWER_WALLS : WALLS, b.rand))
       const top = g + b.h
       if (b.roof === 'pitched') {
         const turned = b.d > b.w
         const over = villa ? 0.08 : 0.03
         roofs.items.push(matrixOf({ ...b, w: b.w + over, d: b.d + over, h: Math.min(b.w, b.d) * (villa ? 0.46 : 0.36) }, top, turned))
+        roofs.of.push(id)
         roofs.tints.push(pick(TILES, r2))
       } else {
         // parapet, and a small box for lift and air conditioning
         flats.items.push(matrixOf({ ...b, w: b.w + 0.03, d: b.d + 0.03, h: 0.045 }, top - 0.01))
+        flats.of.push(id)
         flats.tints.push(r2 > 0.75 ? '#7d9468' : '#a9a8a4')
         if (!villa) {
           const ca = Math.cos(b.rotY)
           const sa = Math.sin(b.rotY)
           const u = (r2 - 0.5) * b.w * 0.4
           flats.items.push(matrixOf({ x: b.x + ca * u, z: b.z - sa * u, w: b.w * 0.3, d: b.d * 0.34, h: 0.13, rotY: b.rotY }, top))
+          flats.of.push(id)
           flats.tints.push('#8b9096')
         }
       }
+      const over = b.roof === 'pitched' ? Math.min(b.w, b.d) * (villa ? 0.46 : 0.36) : 0.13
+      things.push({ x: b.x, z: b.z, ax: Math.cos(b.rotY), az: -Math.sin(b.rotY), hl: b.w / 2, hw: b.d / 2, base: g, top: top + over })
     }
-    return { walls, roofs, flats }
+    return { walls, roofs, flats, things }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc.zoneGrid, doc.zones, doc.terrain, doc.size, net])
   const gable = useMemo(gableGeometry, [])
+  const dips = useDips(sets.things)
   return (
     <group>
-      <Boxes items={sets.walls.items} tints={sets.walls.tints} color="#ffffff" roughness={0.88} xray="ghost" glass windows />
-      <Boxes items={sets.roofs.items} tints={sets.roofs.tints} color="#ffffff" geo={gable} roughness={0.9} xray="ghost" glass />
-      <Boxes items={sets.flats.items} tints={sets.flats.tints} color="#ffffff" roughness={0.9} xray="ghost" glass />
+      <Boxes items={sets.walls.items} tints={sets.walls.tints} dips={dips} of={sets.walls.of} color="#ffffff" roughness={0.88} xray="ghost" glass windows />
+      <Boxes items={sets.roofs.items} tints={sets.roofs.tints} dips={dips} of={sets.roofs.of} color="#ffffff" geo={gable} roughness={0.9} xray="ghost" glass />
+      <Boxes items={sets.flats.items} tints={sets.flats.tints} dips={dips} of={sets.flats.of} color="#ffffff" roughness={0.9} xray="ghost" glass />
     </group>
   )
 }

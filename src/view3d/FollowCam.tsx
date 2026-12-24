@@ -2,15 +2,14 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { useEditor } from '../store/editorStore'
-import { useTheme } from '../ui/theme'
 import { cameraFor, followState } from './follow'
 import type { CameraRig } from './follow'
+import { giveWay, LEAD } from './giveWay'
 import { night } from './night'
 import { xray } from './xray'
 
-/** Radius of the ground opened round a train in a tunnel, and of the window in front of a train (world units) */
+/** Radius of the ground opened round a train in a tunnel (world units) */
 const PIT = 8
-const WINDOW = 0.8
 
 type Controls = {
   enabled: boolean
@@ -31,25 +30,24 @@ const FREE_MAX_DISTANCE = 45
 /**
  * Camera that flies to the followed train and stays with it (chase, side or cockpit view, or free: you turn the view yourself).
  * Dragging in one of the fixed views switches to the free view, starting from where the camera is.
- * Whatever stands between the camera and the train is cut open, and underground the ground opens round it (see xray.ts).
+ * Whatever stands between the camera and the train makes way (giveWay.ts), and underground the ground opens round it (xray.ts).
  * The cockpit view needs neither: it drives through the real tunnel.
  */
 export default function FollowCam() {
   const camera = useThree((s) => s.camera)
   const gl = useThree((s) => s.gl)
   const controls = useThree((s) => s.controls) as unknown as Controls | null
-  const accent = useTheme((s) => s.accent)
   const rig = useRef<CameraRig>({ position: new THREE.Vector3(), look: new THREE.Vector3() })
   const cur = useRef({ pos: new THREE.Vector3(), look: new THREE.Vector3() })
   const goal = useRef(new THREE.Vector3())
   const before = useRef(new THREE.Vector3())
   /** where the train was one frame ago */
   const train = useRef(new THREE.Vector3())
+  const at = useRef(new THREE.Vector3())
+  /** how fast the train moves (world units per second) and the view a moment ahead */
+  const speed = useRef(new THREE.Vector3())
+  const soon = useRef({ eye: new THREE.Vector3(), head: new THREE.Vector3(), tail: new THREE.Vector3() })
   const saved = useRef<{ minDistance: number; maxDistance: number; maxPolarAngle: number; enablePan: boolean; touches: Controls['touches'] } | null>(null)
-
-  useEffect(() => {
-    xray.rim.value.set(accent)
-  }, [accent])
 
   // dragging while one of the fixed views is on: from here on you look around yourself
   useEffect(() => {
@@ -85,7 +83,8 @@ export default function FollowCam() {
   // the materials are shared with other scenes: nothing stays cut open when this one goes
   useEffect(
     () => () => {
-      xray.window.value = xray.near.value = xray.pitR.value = xray.open.value = xray.tunnel.value = 0
+      giveWay.sight = giveWay.soon = null
+      xray.pitR.value = xray.open.value = xray.tunnel.value = 0
     },
     [],
   )
@@ -95,17 +94,25 @@ export default function FollowCam() {
     const st = useEditor.getState()
     const active = !!st.followId
 
-    // the window in front of the train and the opened ground grow and close like an iris
+    // what hides the train makes way; in a tunnel the ground opens instead, like an iris
     const outside = active && st.followMode !== 'cockpit'
     const grow = (u: { value: number }, goal: number, speed: number) => {
       u.value += (goal - u.value) * (1 - Math.exp(-dt * speed))
       if (Math.abs(goal - u.value) < 0.01) u.value = goal
     }
-    grow(xray.window, outside ? WINDOW : 0, 5)
+    giveWay.sight = outside && !followState.underground && xray.see.value === 0 ? { eye: camera.position, head: followState.pos, tail: followState.tail } : null
+    // measured, so it is right at every speed of the game; a jump (another train) is no speed
+    before.current.copy(followState.pos).sub(at.current)
+    at.current.copy(followState.pos)
+    if (before.current.length() < 1.5) speed.current.lerp(before.current.divideScalar(Math.max(dt, 0.001)), 1 - Math.exp(-dt * 6))
+    else speed.current.set(0, 0, 0)
+    const s = soon.current
+    const lead = before.current.copy(speed.current).multiplyScalar(LEAD)
+    s.eye.addVectors(camera.position, lead)
+    s.head.addVectors(followState.pos, lead)
+    s.tail.addVectors(followState.tail, lead)
+    giveWay.soon = giveWay.sight ? s : null
     grow(xray.pitR, outside && followState.underground ? PIT : 0, 3.2)
-    xray.head.value.copy(followState.pos)
-    xray.tail.value.copy(followState.tail)
-    xray.near.value = xray.window.value * Math.min(1.7, camera.position.distanceTo(followState.pos) * 0.3)
     xray.pit.value.addVectors(followState.pos, followState.tail).multiplyScalar(0.5)
     xray.open.value = Math.max(xray.see.value, Math.min(1, xray.pitR.value / 3))
     xray.tunnel.value = active && st.followMode === 'cockpit' && followState.underground ? 1 : 0

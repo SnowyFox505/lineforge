@@ -6,6 +6,7 @@ import type { AirportLayout, Rect } from '../model/airport'
 import type { CityDoc } from '../model/types'
 import type { Network3D } from './network3d'
 import { Boxes, matrixAt } from './Tracks3D'
+import { MakeWay } from './SeeThrough'
 import { joinXray } from './xray'
 
 const ASPHALT = '#252a31'
@@ -228,6 +229,7 @@ function Airport({ l, base }: { l: AirportLayout; base: number }) {
       {l.apron && <Slab r={l.apron} h={0.05} color={APRON} />}
 
       {l.terminal && (
+        <MakeWay>
         <group>
           <mesh position={[mid(l.terminal.u0, l.terminal.u1), 0.45, mid(l.terminal.v0, l.terminal.v1)]}>
             <boxGeometry args={[l.terminal.u1 - l.terminal.u0, 0.9, l.terminal.v1 - l.terminal.v0]} />
@@ -250,16 +252,25 @@ function Airport({ l, base }: { l: AirportLayout; base: number }) {
             </group>
           ))}
         </group>
+        </MakeWay>
       )}
-      {l.tower && <Tower u={l.tower.u} v={l.tower.v} k={l.towerScale} />}
+      {l.tower && (
+        <MakeWay>
+          <Tower u={l.tower.u} v={l.tower.v} k={l.towerScale} />
+        </MakeWay>
+      )}
       {l.parking.map((p, i) => (
         <CarPark key={i} r={p} />
       ))}
       {l.garages.map((g, i) => (
-        <Garage key={i} r={g} />
+        <MakeWay key={i}>
+          <Garage r={g} />
+        </MakeWay>
       ))}
       {l.hangars.map((h, i) => (
-        <Hangar key={i} r={h} />
+        <MakeWay key={i}>
+          <Hangar r={h} />
+        </MakeWay>
       ))}
       {l.stands.map((s, i) => (
         <group key={i} position={[s.u, 0.05, s.v]} rotation={[0, -Math.PI / 2, 0]}>

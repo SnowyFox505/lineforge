@@ -6,6 +6,8 @@ import { POI_FOOTPRINT, poiModel } from '../model/poi'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { avenueDistance, avenuesOf, frameOf, lookKey, lookOf, streetSegments } from '../editor2d/streets'
 import { buildBuildings, freeLots } from './Buildings3D'
+import type { Thing } from './giveWay'
+import { useDips } from './SeeThrough'
 import { Boxes } from './Tracks3D'
 import type { Network3D } from './network3d'
 
@@ -201,17 +203,31 @@ export default function Forests3D({ doc, net }: { doc: CityDoc; net: Network3D }
       crowns.push(new THREE.Matrix4().compose(new THREE.Vector3(t.x, y + t.h - r * 0.9, t.z), q, new THREE.Vector3(r, r * 1.05, r)))
       crownTints.push(pick(LEAVES, (t.rand * 5.7) % 1))
     }
-    return { trunks, pines, pineTints: pines.map((m) => pick(PINES, Math.abs(Math.sin(m.elements[12] * 12.9 + m.elements[14] * 78.2)))), crowns, crownTints }
+    // trunk and crown of a tree stand on the same spot and make way together
+    const things: Thing[] = []
+    const at = new Map<string, number>()
+    const spot = (m: THREE.Matrix4) => `${m.elements[12]},${m.elements[14]}`
+    const own = (m: THREE.Matrix4, top: number, r: number) => {
+      const [x, y, z] = [m.elements[12], m.elements[13], m.elements[14]]
+      at.set(spot(m), things.push({ x, z, ax: 1, az: 0, hl: r, hw: r, base: Math.min(y, net.groundAt(x, z)), top }) - 1)
+      return things.length - 1
+    }
+    const size = new THREE.Vector3()
+    const pineOf = pines.map((m) => own(m, m.elements[13] + size.setFromMatrixScale(m).y, size.x))
+    const crownOf = crowns.map((m) => own(m, m.elements[13] + size.setFromMatrixScale(m).y, size.x))
+    const trunkOf = trunks.map((m) => at.get(spot(m)) ?? -1)
+    return { things, pineOf, crownOf, trunkOf, trunks, pines, pineTints: pines.map((m) => pick(PINES, Math.abs(Math.sin(m.elements[12] * 12.9 + m.elements[14] * 78.2)))), crowns, crownTints }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc.zoneGrid, doc.zones, doc.terrain, doc.size, doc.pois, net])
+  const dips = useDips(sets.things)
   const pine = useMemo(pineGeometry, [])
   const crown = useMemo(crownGeometry, [])
   const trunk = useMemo(() => new THREE.CylinderGeometry(1, 1, 1, 5).translate(0, 0.5, 0), [])
   return (
     <group>
-      <Boxes items={sets.trunks} color="#6b5138" geo={trunk} roughness={1} xray="ghost" glass />
-      <Boxes items={sets.pines} tints={sets.pineTints} color="#ffffff" geo={pine} roughness={0.95} xray="ghost" glass />
-      <Boxes items={sets.crowns} tints={sets.crownTints} color="#ffffff" geo={crown} roughness={0.95} xray="ghost" glass />
+      <Boxes items={sets.trunks} dips={dips} of={sets.trunkOf} color="#6b5138" geo={trunk} roughness={1} xray="ghost" glass />
+      <Boxes items={sets.pines} dips={dips} of={sets.pineOf} tints={sets.pineTints} color="#ffffff" geo={pine} roughness={0.95} xray="ghost" glass />
+      <Boxes items={sets.crowns} dips={dips} of={sets.crownOf} tints={sets.crownTints} color="#ffffff" geo={crown} roughness={0.95} xray="ghost" glass />
     </group>
   )
 }

@@ -12,6 +12,7 @@ import { DOME, WHEEL } from './poiAttractions'
 import { CLOCK, HALL_CLOCK } from './poiLandmarks'
 import { kitMaterial } from './poiKit'
 import { poiPart } from './poiModels'
+import { MakeWay } from './SeeThrough'
 import { joinXray } from './xray'
 
 /** The points of interest in 3D: merged models (see poiKit.ts) plus the few parts that move or are see-through. */
@@ -138,7 +139,9 @@ export default function Pois3D({ net }: { net: Network3D }) {
         })
         return (
           <group key={p.id} position={[x, LAND_Y, z]}>
-            <Model model={model} accent={ACCENT[p.kind]} />
+            <MakeWay>
+              <Model model={model} accent={ACCENT[p.kind]} />
+            </MakeWay>
             {bank && <Foundation model={model} accent={ACCENT[p.kind]} />}
           </group>
         )

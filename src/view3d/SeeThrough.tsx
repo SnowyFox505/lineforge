@@ -1,10 +1,13 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
+import type { ReactNode } from 'react'
 import * as THREE from 'three'
 import { shownColor } from '../model/branchLook'
 import { useEditor } from '../store/editorStore'
 import { LAND_Y, WATER_Y } from './heights'
 import { night } from './night'
+import { Dips, giveWay } from './giveWay'
+import type { Thing } from './giveWay'
 import type { Network3D } from './network3d'
 import { ribbonArrays, ribbonLanes } from './seeLines'
 import { xray } from './xray'
@@ -106,6 +109,36 @@ export function Pit({ heightAt, floorY }: { heightAt: (x: number, z: number) => 
       </mesh>
     </group>
   )
+}
+
+/** Things that make way for the followed train: moved on every frame, `Boxes` reads `dips` (see its props `dips` and `of`). */
+export function useDips(things: Thing[]): Dips {
+  const dips = useMemo(() => new Dips(things), [things])
+  useFrame((_, dt) => dips.step(Math.min(dt, 0.1), giveWay.sight, giveWay.soon))
+  return dips
+}
+
+/** A building of its own (landmark, terminal): sinks into the ground as a whole while it hides the followed train. Not for turned ones. */
+export function MakeWay({ children }: { children: ReactNode }) {
+  const root = useRef<THREE.Group>(null)
+  const dips = useRef<Dips | null>(null)
+  useEffect(() => {
+    dips.current = null // measured when it is needed
+  }, [children])
+  useFrame((_, dt) => {
+    const g = root.current
+    if (!g || (!dips.current && !giveWay.sight)) return
+    if (!dips.current) {
+      g.position.y = 0
+      const b = new THREE.Box3().setFromObject(g)
+      if (b.isEmpty()) return
+      dips.current = new Dips([{ x: (b.min.x + b.max.x) / 2, z: (b.min.z + b.max.z) / 2, ax: 1, az: 0, hl: (b.max.x - b.min.x) / 2, hw: (b.max.z - b.min.z) / 2, base: Math.min(LAND_Y, b.min.y), top: b.max.y }])
+    }
+    const d = dips.current
+    d.step(Math.min(dt, 0.1), giveWay.sight, giveWay.soon)
+    if (d.changed.length) g.position.y = -d.value[0] * (d.things[0].top - LAND_Y + 0.1)
+  })
+  return <group ref={root}>{children}</group>
 }
 
 /**

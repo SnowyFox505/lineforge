@@ -101,7 +101,7 @@ function Pitched({ L, W, base, color }: { L: number; W: number; base: number; co
 
 function Tower({ x, z, h, w }: { x: number; z: number; h: number; w: number }) {
   return (
-    <group position={[x, 0, z]}>
+    <group userData={{ xray: 'annex' }} position={[x, 0, z]}>
       <mesh position={[0, LAND_Y + h / 2, 0]}>
         <boxGeometry args={[w, h, w]} />
         <Mat color={BRICK} />
@@ -121,7 +121,7 @@ function Tower({ x, z, h, w }: { x: number; z: number; h: number; w: number }) {
 /** Reception building beside the platforms. */
 function Hall({ L, side, len, dep, h, roof = true }: { L: number; side: number; len: number; dep: number; h: number; roof?: boolean }) {
   return (
-    <group position={[-L * 0.05, 0, side]}>
+    <group position={[-L * 0.05, 0, side]} userData={{ xray: 'annex' }}>
       <mesh position={[0, LAND_Y + h / 2, 0]}>
         <boxGeometry args={[len, h, dep]} />
         <Mat color={BRICK} />
@@ -277,7 +277,7 @@ export default function StationShell({ look, layout, annex = -1 }: { look: Stati
             </mesh>
           )))}
           <Hall L={L} side={side} len={1.8} dep={0.7} h={0.65} roof />
-          <mesh position={[-L * 0.05, LAND_Y + 0.75 + 0.3, side]} rotation={[0, 0, 0]}>
+          <mesh position={[-L * 0.05, LAND_Y + 0.75 + 0.3, side]} userData={{ xray: 'annex' }} rotation={[0, 0, 0]}>
             <boxGeometry args={[2.0, 0.06, 0.9]} />
             <Mat color={SLATE} />
           </mesh>

@@ -1,3 +1,4 @@
+import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import type { ComponentProps } from 'react'
 import * as THREE from 'three'
@@ -11,6 +12,7 @@ import StationShell from './StationShell'
 import { TAPER } from './network3d'
 import { smooth01 } from './curves'
 import Bend from './Bend'
+import { Dips, giveWay } from './giveWay'
 import { joinXray } from './xray'
 
 export const PF_TOP = RAIL_Y + 0.1
@@ -232,7 +234,7 @@ function Entrance({ layout, big, annex }: { layout: StationLayout; big: boolean;
   const hgt = big ? 0.8 : 0.55
   const z = annex * (layout.halfWidth + 0.9 + dep / 2)
   return (
-    <group position={[-layout.length * 0.12, 0, z]} rotation={[0, annex > 0 ? Math.PI : 0, 0]}>
+    <group userData={{ xray: 'annex' }} position={[-layout.length * 0.12, 0, z]} rotation={[0, annex > 0 ? Math.PI : 0, 0]}>
       <mesh position={[0, LAND_Y + hgt / 2, 0]}>
         <boxGeometry args={[len, hgt, dep]} />
         <meshStandardMaterial color="#d7dce3" roughness={0.85} />
@@ -598,6 +600,8 @@ function StationBody({
       <Boxes items={furn.wood} color="#7a5a3c" roughness={0.9} />
       <Boxes items={furn.backs} color="#6a4d33" roughness={0.9} />
       <Boxes items={furn.boards} color="#2e6cd6" roughness={0.6} emissive={0.15} />
+      {/* what hides a train from above folds away when one is followed through the station */}
+      <group userData={{ xray: 'roof' }}>
       {halt && <TramHalt layout={layout} />}
       {details && (
         <>
@@ -620,6 +624,7 @@ function StationBody({
       {roof === 'canopy' && <Canopies layout={layout} />}
       {roof === 'glass' && <Vault halfW={halfW} length={L + 1.2} kind="glass" />}
       {roof === 'hall' && <Vault halfW={halfW} length={L + 1.2} kind="hall" />}
+      </group>
 
       {lift > ugCover && uEntrance}
 
@@ -653,17 +658,55 @@ function StationBody({
   return curve ? <Bend k={curve}>{body}</Bend> : body
 }
 
+/** Highest roof of a station above its platforms, and what stays of the walls when it folds away (world units) */
+const ROOF_TOP = 1
+const ROOF_LEFT = 0.19
+/** Ground plan of the station building (half sizes, world units) */
+const ANNEX = { hl: 0.65, hw: 0.15 }
+
 /**
  * A station. `layout` is in world units; when it was shrunk to the scale of the world (`layout.scale`), the whole station is
  * built at design size and scaled down about the ground, so roofs, benches and platforms keep their proportions.
  */
 export default function StationBuilding(props: ComponentProps<typeof StationBody>) {
   const root = useRef<THREE.Group>(null)
-  // every material of the station joins the x-ray effect, so the follow camera sees the train through roofs and halls
+  const fold = useMemo(() => ({ value: new THREE.Vector2(1e6, 0) }), [])
+  const dips = useMemo(() => {
+    const foot = LAND_Y + (props.lift ?? 0)
+    // placed in the world when the first train is followed
+    return new Dips([{ x: 0, z: 0, ax: 1, az: 0, hl: props.layout.length / 2 + 0.4, hw: props.layout.halfWidth + 0.15, base: foot, top: foot + ROOF_TOP }, { ...ANNEX, x: 0, z: 0, ax: 1, az: 0, base: foot, top: foot + 0.5 }])
+  }, [props.layout, props.lift])
+  useFrame((_, dt) => {
+    const g = root.current
+    if (!g) return
+    if (giveWay.sight) {
+      const e = g.matrixWorld.elements
+      const l = Math.hypot(e[0], e[2]) || 1
+      const at = { ax: e[0] / l, az: e[2] / l }
+      Object.assign(dips.things[0], at, { x: e[12], z: e[14] })
+      // the station building stands beside the platforms
+      const side = (props.annex ?? -1) * (props.layout.halfWidth + 1.1 * (props.layout.scale ?? 1))
+      Object.assign(dips.things[1], at, { x: e[12] - at.az * side, z: e[14] + at.ax * side })
+    }
+    dips.step(Math.min(dt, 0.1), giveWay.sight, giveWay.soon)
+    if (!dips.changed.length) return
+    const { base, top } = dips.things[0]
+    const v = dips.value[0]
+    fold.value.set(v === 0 ? 1e6 : top + (base + ROOF_LEFT - top) * v, dips.value[1])
+    // what is gone throws no shadow on the platforms
+    g.traverse((o) => {
+      if (o.userData.xray !== 'roof' && o.userData.xray !== 'annex') return
+      const gone = dips.value[o.userData.xray === 'roof' ? 0 : 1] > 0.5
+      if (!!o.userData.noShadow === gone) return
+      o.userData.noShadow = gone
+      o.traverse((m) => (m.castShadow = !gone))
+    })
+  })
+  // every material of the station takes part in the underground view and in making way (xray.ts, giveWay.ts)
   useEffect(() => {
     // in the underground view the roofs sink onto their own platforms, however high those lie
     const lift = props.lift ?? 0
-    joinXray(root.current, 'solid', LAND_Y + (lift <= UG_COVER ? 0 : lift))
+    joinXray(root.current, 'solid', LAND_Y + (lift <= UG_COVER ? 0 : lift), fold)
   })
   const R = props.layout.scale ?? 1
   const big = useMemo(() => (R === 1 ? props.layout : scaleLayout(props.layout, 1 / R)), [props.layout, R])

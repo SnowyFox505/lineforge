@@ -2,6 +2,7 @@ import { useThree } from '@react-three/fiber'
 import { useCallback, useEffect, useRef } from 'react'
 import type { RefObject } from 'react'
 import * as THREE from 'three'
+import { giveWay } from './giveWay'
 
 /** The sun has to move this far (radians) before the shadows are drawn again */
 const SUN_STEP = 0.012
@@ -37,6 +38,11 @@ export function useShadows(light: RefObject<THREE.DirectionalLight | null>, size
         const n = markCasters(scene)
         if (n !== st.casters) dirty = true
         st.casters = n
+      }
+      // houses that made way for a train take their shadow along
+      if (giveWay.moved && st.frame % 12 === 0) {
+        giveWay.moved = false
+        dirty = true
       }
       // the nearer the camera, the smaller and sharper the lit part
       const half = size / 2
