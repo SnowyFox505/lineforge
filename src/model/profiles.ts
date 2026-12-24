@@ -6,6 +6,8 @@ import type { BridgeStyle, CityDoc, Line, Station, StationLook, TrackProfile } f
 export const EMB_H = 1.25
 /** Platform and track height of an underground station / tunnel (relative to the ground) */
 export const UG_LIFT = -2.0
+/** Height between two platform levels under the ground */
+export const UG_STEP = 0.75
 /** Anything lower than this lies fully under the ground (no trench is cut into the terrain) */
 export const UG_COVER = -1.0
 
@@ -58,6 +60,14 @@ export function isUndergroundStation(doc: CityDoc, st: Station): boolean {
   return st.type === 'airport' || lines.every((l) => l.operator === 'ubahn')
 }
 
+/**
+ * Over how many levels the lines of a station may be spread (by direction, see `clusterByDirection`): the player's choice, else
+ * one. Tunnels that cross at a station cannot share a level, so there it is two by itself.
+ */
+export function stationLevels(doc: CityDoc, st: Station): number {
+  return st.levels ?? (isUndergroundStation(doc, st) ? 2 : 1)
+}
+
 export type StationHeight = 'ground' | 'elevated' | 'lowered' | 'underground'
 
 export const HEIGHT_LABEL: Record<StationHeight, { label: string; hint: string }> = {
@@ -75,7 +85,8 @@ export function stationHeight(doc: CityDoc, st: Station): StationHeight {
 
 /** Platform height (world units) of level `index` of a station with `levelCount` levels. A single level follows the station's setting. */
 export function stationLift(doc: CityDoc, st: Station, levelCount: number, index: number): number {
-  if (levelCount > 1) return levelHeight(levelCount, index)
+  // under the ground every level stays there: the highest one at the usual depth, the others below it
+  if (levelCount > 1) return isUndergroundStation(doc, st) ? UG_LIFT - UG_STEP * (levelCount - 1 - index) : levelHeight(levelCount, index)
   switch (stationHeight(doc, st)) {
     case 'underground':
       return UG_LIFT

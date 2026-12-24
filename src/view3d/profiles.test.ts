@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createCity } from '../model/factory'
-import { isUndergroundStation, legProfile, lookOf, STATION_LOOKS, UG_COVER, UG_LIFT } from '../model/profiles'
+import { isUndergroundStation, legProfile, lookOf, STATION_LOOKS, UG_COVER, UG_LIFT, UG_STEP } from '../model/profiles'
 import { appendStation } from '../model/routing'
 import type { CityDoc, OperatorId } from '../model/types'
 import { buildNetwork3D } from './network3d'
@@ -90,6 +90,25 @@ describe('track profiles', () => {
     const hand = { ...d, stations: { ...d.stations, b: { ...d.stations.b, underground: false } } }
     const net2 = buildNetwork3D(hand)
     expect(net2.stations.b.groups.length).toBe(1)
+  })
+
+  it('keeps every level of a crossing metro station under the ground, one above the other', () => {
+    let d = createCity('T', 'creative', 96)
+    for (const [id, x, y] of [['a', 15, 48], ['m', 48, 48], ['b', 80, 48], ['c', 48, 15], ['e', 48, 80]] as [string, number, number][]) d = { ...d, stations: { ...d.stations, [id]: { id, name: id, x, y, type: 'standard' } } }
+    d = { ...d, lines: { H: { id: 'H', name: 'H', operator: 'ubahn', color: '#fff', stations: [], via: [], segs: [] }, V: { id: 'V', name: 'V', operator: 'ubahn', color: '#f00', stations: [], via: [], segs: [] } } }
+    for (const s of ['a', 'm', 'b']) d = appendStation(d, 'H', s)
+    for (const s of ['c', 'm', 'e']) d = appendStation(d, 'V', s)
+    const lifts = (doc: CityDoc) => buildNetwork3D(doc).stations.m.groups.map((g) => g.lift).sort()
+    expect(lifts(d)).toEqual([UG_LIFT, UG_LIFT - UG_STEP])
+    // chosen by hand (this used to lift the metro to the surface), and next to surface traffic
+    expect(lifts({ ...d, stations: { ...d.stations, m: { ...d.stations.m, levels: 2 } } })).toEqual([UG_LIFT, UG_LIFT - UG_STEP])
+    let s = { ...d, lines: { ...d.lines, S: { id: 'S', name: 'S', operator: 'sbahn' as const, color: '#0f0', stations: [], via: [], segs: [] } } }
+    for (const id of ['a', 'm', 'b']) s = appendStation(s, 'S', id) as typeof s
+    expect(lifts(s).length).toBe(3)
+    // where the lines cross the rails do not touch
+    const net = buildNetwork3D(d)
+    const at = (n: number) => net.lines[n].cy[net.lines[n].cum.findIndex((c) => c >= net.lines[n].stops[1].d)]
+    expect(Math.abs(at(0) - at(1))).toBeGreaterThan(0.6)
   })
 
   it('puts airports underground by default', () => {

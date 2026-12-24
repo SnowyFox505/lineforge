@@ -47,6 +47,9 @@ Details in `docs/stations-and-pois.md` (read it before changing station types, s
 - Ask `model/stops.ts` (`stopsAt`/`stopIds`) whether a line calls at a station, never `line.stations.includes`: `Line.passes` runs through without stopping.
 - The player only builds rail stops and tram stops; interchange, airport and main station follow from the situation.
 
+### Ways down to the metro
+`view3d/metroAccess.ts` (pure, cached per network, tested) plans them for every station with underground platforms: `Mouth` (stairs on the pavement next to a street of `streetGraphOf`, a small square where there is no street, in front of the terminal at an airport, or on a platform of the surface station), `Hall` (concourse over an end of the platforms) and `Flight` (stairs and passages). `MetroAccess3D.tsx` draws them; `useGroundHoles` opens the ground above the stairs (two data textures read by `landMaterial`, two openings per cell), `StationBuilding` `holes` opens the platforms, `ends` (`boxEnds`) closes the station box round the tunnels. `freeLots` keeps houses and trees off. The station editor shows the same through `straightAccess` (bends straightened). Levels: `stationLevels` (underground stations split crossing lines over two levels by themselves), all of them stay below ground (`UG_LIFT` - n * `UG_STEP`).
+
 ### Airports
 `model/airport.ts` `airportLayout` grows with the painted area (up to 4 runways of at most 34 cells, more piers, hangars, car park and garage for bigger areas); 2D (`terrainRender.ts`) and 3D (`view3d/Airport3D.tsx`) draw the same layout.
 

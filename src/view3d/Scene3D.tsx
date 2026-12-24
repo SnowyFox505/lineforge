@@ -23,7 +23,9 @@ import Label3D from './Label3D'
 import { LegPanel, LegPicker } from './LegTools'
 import StationBuilding from './StationBuilding'
 import { labelHolder } from '../model/links'
-import type { EntranceSign } from './StationBuilding'
+import { signFor } from './stationSigns'
+import MetroAccess3D, { useGroundHoles } from './MetroAccess3D'
+import { metroAccess, stationHoles } from './metroAccess'
 import { BASE_Y, groundHeight, LAND_Y, WATER_Y } from './heights'
 import { netFor, SPEEDS, world } from '../sim/world'
 import type { Network3D, StationGroup, StationNet } from './network3d'
@@ -214,17 +216,16 @@ function groundUnder(net: Network3D, g: StationGroup): number {
   return low
 }
 
-/** Entrance sign of a station group: U if the metro calls there, S for the S-Bahn, else Bf. */
-function signFor(net: Network3D, lineIds: string[]): EntranceSign {
-  const ops = lineIds.map((id) => net.lines.find((l) => l.line.id === id)?.line.operator)
-  return ops.includes('ubahn') ? 'U' : ops.includes('sbahn') ? 'S' : 'Bf'
-}
-
 function Stations({ net }: { net: Network3D }) {
   const setEdit = useEditor((s) => s.setEditStation)
   const doc = useEditor((s) => s.doc)
+  const access = useMemo(() => metroAccess(doc, net), [doc, net])
+  useGroundHoles(access, doc.size)
+  // what the ways down mean for the platforms: openings in the upper ones, and where the tunnels enter the lower ones
+  const byGroup = useMemo(() => stationHoles(net, access), [net, access])
   return (
     <>
+      <MetroAccess3D access={access} signOf={(ids) => signFor(net, ids)} />
       {Object.values(net.stations).map((sn) => {
         const { st } = sn
         const main = sn.groups.find((g) => g.kind === 'main') ?? sn.groups[0]
@@ -254,7 +255,7 @@ function Stations({ net }: { net: Network3D }) {
             )}
             {sn.groups.map((g) => (
               <group key={g.index} position={[g.ox, 0, g.oz]} rotation={[0, g.angle, 0]}>
-                <StationBuilding design={g.design} layout={g.layout} curve={g.curv} annex={g.annex} halt={g.halt} noTracks lift={g.lift} groundY={groundUnder(net, g)} pillarFree={(lx, lz) => !net.trackBelow(g.ox + g.ax * lx - g.az * lz, g.oz + g.az * lx + g.ax * lz, g.lift)} shell={g.kind === 'main' && !g.halt && lookOf(st) !== 'offen' ? lookOf(st) : null} showUbahn={g === main && g.design.ubahn} sign={signFor(net, g.lineIds)} entrance={g === main && g.kind !== 'tram' && g.lift === 0 ? (st.type === 'hauptbahnhof' || st.type === 'interchange' ? 'big' : st.type === 'standard' || st.type === 'tramstop' ? null : 'small') : null} />
+                <StationBuilding design={g.design} layout={g.layout} curve={g.curv} annex={g.annex} halt={g.halt} noTracks lift={g.lift} groundY={groundUnder(net, g)} pillarFree={(lx, lz) => !net.trackBelow(g.ox + g.ax * lx - g.az * lz, g.oz + g.az * lx + g.ax * lz, g.lift)} shell={g.kind === 'main' && !g.halt && lookOf(st) !== 'offen' ? lookOf(st) : null} holes={byGroup.get(g)?.holes} ends={byGroup.get(g)?.ends} entrance={g === main && g.kind !== 'tram' && g.lift === 0 ? (st.type === 'hauptbahnhof' || st.type === 'interchange' ? 'big' : st.type === 'standard' || st.type === 'tramstop' ? null : 'small') : null} />
                 {tap(g)}
               </group>
             ))}

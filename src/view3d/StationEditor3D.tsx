@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OPERATORS, STATION_TYPES } from '../model/constants'
 import { effectiveTypes } from '../plan/glyphs'
-import { HEIGHT_LABEL, lookOf, STATION_LOOKS, stationHeight, stationLift, UG_COVER } from '../model/profiles'
+import { HEIGHT_LABEL, lookOf, STATION_LOOKS, stationHeight, stationLevels, stationLift, UG_COVER } from '../model/profiles'
 import { RAIL } from '../model/scale'
 import { layoutStation, MAX_TRACKS, resolveDesign, ROOF_LABEL, stationOperators } from '../model/stationDesign'
 import StationHeightPicker from '../ui/StationHeightPicker'
@@ -17,7 +17,11 @@ import Icon from '../ui/Icon'
 import { Segmented, spring } from '../ui/primitives'
 import { LAND_Y } from './heights'
 import StationBuilding from './StationBuilding'
-import type { EntranceSign } from './StationBuilding'
+import type { BoxEnds } from './StationBuilding'
+import MetroAccess3D from './MetroAccess3D'
+import { MOUTH, stationHoles, straightAccess } from './metroAccess'
+import { signFor } from './stationSigns'
+import { netFor } from '../sim/world'
 import { TrainStatic } from './vehicles3d'
 import { trainLength, VEHICLES } from '../model/vehicles'
 import { stopsAt } from '../model/stops'
@@ -123,7 +127,10 @@ function Panel({ id, level, setLevel }: { id: string; level: number; setLevel: (
   const doc = useEditor((s) => s.doc)
   const update = useEditor((s) => s.updateStation)
   const st = doc.stations[id]
-  const levels = st?.levels ?? 1
+  const levels = st ? stationLevels(doc, st) : 1
+  const deep = st !== undefined && stationHeight(doc, st) === 'underground'
+  /** something stops under the ground here, so there have to be ways down */
+  const below = deep || (st?.underground === undefined && Object.values(doc.lines).some((l) => l.operator === 'ubahn' && stopsAt(l, id)))
   const assign = useMemo(() => levelAssignment(doc, id, levels), [doc, id, levels])
   const activeLevel = Math.min(level, Math.max(0, assign.length - 1))
   const ops = useMemo(() => (assign[activeLevel]?.ops.length ? assign[activeLevel].ops : stationOperators(doc, id)), [assign, activeLevel, doc, id])
@@ -150,7 +157,7 @@ function Panel({ id, level, setLevel }: { id: string; level: number; setLevel: (
         <div className="flex items-center justify-between gap-3">
           <Stepper value={levels} min={1} max={MAX_LEVELS} onChange={(n) => update(id, { levels: n })} />
           <p className="min-w-0 flex-1 text-xs leading-snug text-white/50">
-            {levels === 1 ? 'Alle Linien teilen sich einen Bahnhof.' : 'Die Linien werden nach Richtung auf die Ebenen verteilt: unten abgesenkt, oben erhöht.'}
+            {levels === 1 ? 'Alle Linien teilen sich einen Bahnhof.' : deep ? 'Linien, die sich kreuzen, halten übereinander, alle unter der Erde.' : 'Die Linien werden nach Richtung auf die Ebenen verteilt: unten abgesenkt, oben erhöht.'}
           </p>
         </div>
         {levels > 1 && assign.length > 0 && (
@@ -192,7 +199,7 @@ function Panel({ id, level, setLevel }: { id: string; level: number; setLevel: (
       )}
 
       <Section title="Lage">
-        <StationHeightPicker doc={doc} id={id} disabled={levels > 1} />
+        <StationHeightPicker doc={doc} id={id} disabled={levels > 1 && !deep} />
         <p className="mt-2 text-xs text-white/45">{HEIGHT_LABEL[stationHeight(doc, st)].hint}. Das geht für jeden Bahnhof, auch für S-Bahn und Fernverkehr (zum Beispiel am Flughafen). Reine U-Bahn-Stationen und Flughäfen liegen standardmäßig unter der Erde. Bei mehreren Ebenen ist das nicht möglich. Die Gleise steigen oder fallen von selbst zum Bahnhof; den Streckenverlauf stellst du in der 3D-Karte ein: Abschnitt antippen.</p>
       </Section>
 
@@ -251,7 +258,11 @@ function Panel({ id, level, setLevel }: { id: string; level: number; setLevel: (
       </Section>
 
       <Section title="U-Bahn">
-        <Toggle on={design.ubahn} onChange={(v) => patch({ ubahn: v })} label="Anschluss an die U-Bahn (unterirdisch)" />
+        {below ? (
+          <p className="text-sm text-white/60">Treppen auf dem Gehweg, Zwischenebene und Wege zu allen Bahnsteigen entstehen von selbst.</p>
+        ) : (
+          <Toggle on={design.ubahn} onChange={(v) => patch({ ubahn: v })} label="Zugänge zur U-Bahn (auf dem Gehweg)" />
+        )}
       </Section>
 
       <Section title="Ausrichtung">
@@ -292,7 +303,7 @@ export default function StationEditor3D() {
   const st = id ? doc.stations[id] : undefined
   const [level, setLevel] = useState(0)
   useEffect(() => setLevel(0), [id])
-  const assign = useMemo(() => (id ? levelAssignment(doc, id, st?.levels ?? 1) : []), [doc, id, st?.levels])
+  const assign = useMemo(() => (id ? levelAssignment(doc, id, st ? stationLevels(doc, st) : 1) : []), [doc, id, st])
   const activeLevel = Math.min(level, Math.max(0, assign.length - 1))
   const ops = useMemo(() => (id ? (assign[activeLevel]?.ops.length ? assign[activeLevel].ops : stationOperators(doc, id)) : []), [assign, activeLevel, doc, id])
   const design = useMemo(() => (st ? resolveDesign(st, ops, activeLevel) : null), [st, ops, activeLevel])
@@ -307,12 +318,34 @@ export default function StationEditor3D() {
   const levelCount = Math.max(1, assign.length)
   const liftWorld = st ? stationLift(doc, st, levelCount, activeLevel) : levelHeight(levelCount, activeLevel)
   const lift = liftWorld / RAIL // the editor builds at design size
-  const underground = lift <= UG_COVER / RAIL
-  const sign: EntranceSign = ops.includes('ubahn') ? 'U' : ops.includes('sbahn') ? 'S' : 'Bf'
+  // the ways down and the platforms below, the very same as in the city (only straight)
+  const depths = useMemo(() => {
+    if (!id) return null
+    const net = netFor(doc)
+    const g = net.stations[id]?.groups.filter((x) => x.kind === 'main')[activeLevel]
+    const access = g && straightAccess(doc, net, id)
+    if (!g || !access) return null
+    const holes = stationHoles(net, [access])
+    const own = holes.get(g)
+    const far = Math.max(...access.mouths.map((m) => Math.hypot(m.x - g.ox, m.z - g.oz)), 0)
+    return {
+      net,
+      g,
+      access,
+      holes: own?.holes?.map((o) => ({ u: o.u / RAIL, v: o.v / RAIL, hl: o.hl / RAIL, hw: o.hw / RAIL })),
+      ends: own?.ends?.map((e) => (e ? [e[0] / RAIL, e[1] / RAIL] : null)) as BoxEnds | undefined,
+      below: net.stations[id].groups.filter((x) => x !== g && x.lift <= UG_COVER).map((x) => ({ x, ends: holes.get(x)?.ends })),
+      reach: (far + MOUTH.hl + 0.4) / RAIL,
+    }
+  }, [doc, id, activeLevel])
   const entrance = st && activeLevel === 0 && lift === 0 ? (st.type === 'hauptbahnhof' || st.type === 'interchange' ? 'big' : st.type === 'standard' ? null : 'small') : null
   const look = st ? lookOf(st) : null
   // camera distance that frames the whole station, whatever its size
   const dist = layout ? Math.max(layout.length, layout.halfWidth * 2 + 4) * 1.45 + 6 : 24
+
+  /** the ground is glass where there is something below it */
+  const glassy = depths !== null
+  const slab = { x: Math.max((layout?.length ?? 0) + 14, 2 * (depths?.reach ?? 0)), z: Math.max((layout?.halfWidth ?? 0) * 2 + 14, 2 * (depths?.reach ?? 0)) }
 
   // operator colours: take the colour of a real line when the station has one
   const colors = useMemo(() => {
@@ -333,20 +366,28 @@ export default function StationEditor3D() {
               <directionalLight position={[-8, 8, -10]} intensity={0.4} color="#7aa8ff" />
               {/* ground slab; see-through when the metro level is shown */}
               <mesh position={[0, LAND_Y - 0.25, 0]}>
-                <boxGeometry args={[layout.length + 14, 0.5, layout.halfWidth * 2 + 14]} />
-                <meshStandardMaterial key={design.ubahn || underground ? 'see' : 'solid'} color="#2f6246" roughness={1} transparent={design.ubahn || underground} opacity={design.ubahn || underground ? 0.5 : 1} depthWrite={!(design.ubahn || underground)} />
+                <boxGeometry args={[slab.x, 0.5, slab.z]} />
+                <meshStandardMaterial key={glassy ? 'see' : 'solid'} color="#2f6246" roughness={1} transparent={glassy} opacity={glassy ? 0.5 : 1} depthWrite={!(glassy)} />
               </mesh>
-              {design.ubahn && (
-                <mesh position={[0, LAND_Y - 1.6, 0]}>
-                  <boxGeometry args={[layout.length + 14, 2.4, layout.halfWidth * 2 + 14]} />
-                  <meshStandardMaterial color="#10161d" roughness={1} transparent opacity={0.35} />
-                </mesh>
+              <StationBuilding design={design} layout={layout} underground lift={lift} liftScale={RAIL} shell={look === 'offen' ? null : look} entrance={entrance} holes={depths?.holes} ends={depths?.ends} />
+              {depths && (
+                <group position={[0, LAND_Y * (1 - 1 / RAIL), 0]} scale={1 / RAIL}>
+                  <group rotation={[0, -depths.g.angle, 0]}>
+                    <group position={[-depths.g.ox, 0, -depths.g.oz]}>
+                      <MetroAccess3D access={[depths.access]} signOf={(ids) => signFor(depths.net, ids)} cutaway />
+                      {depths.below.map(({ x, ends }) => (
+                        <group key={x.index} position={[x.ox, 0, x.oz]} rotation={[0, x.angle, 0]}>
+                          <StationBuilding design={x.design} layout={x.layout} underground lift={x.lift} ends={ends} />
+                        </group>
+                      ))}
+                    </group>
+                  </group>
+                </group>
               )}
-              <StationBuilding design={design} layout={layout} underground lift={lift} liftScale={RAIL} shell={look === 'offen' ? null : look} entrance={entrance} sign={sign} />
               <group position={[0, lift, 0]}>
                 <PreviewTrains tracks={layout.tracks} colors={colors} length={layout.length} />
               </group>
-              <OrbitControls enableDamping dampingFactor={0.08} target={[0, 0.6, 0]} maxPolarAngle={Math.PI / 2.05} minDistance={4} maxDistance={60} />
+              <OrbitControls enableDamping dampingFactor={0.08} target={[0, lift < UG_COVER / RAIL ? lift * 0.6 : glassy ? -1.6 : 0.6, 0]} maxPolarAngle={Math.PI / 2.05} minDistance={4} maxDistance={60} />
             </Canvas>
           </div>
 

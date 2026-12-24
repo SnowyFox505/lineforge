@@ -11,6 +11,7 @@ import { useDips } from './SeeThrough'
 import { Boxes } from './Tracks3D'
 import { UG_COVER } from '../model/profiles'
 import { poiModel, POI_FOOTPRINT } from '../model/poi'
+import { metroAccess } from './metroAccess'
 import type { Network3D } from './network3d'
 
 const m4 = new THREE.Matrix4()
@@ -72,6 +73,8 @@ export function freeLots(doc: CityDoc, net: Network3D): (x: number, z: number, w
     // the forecourt and the reception building (a tram halt has neither)
     if (!sn.groups.length || sn.groups.some((g) => g.lift > UG_COVER && !g.halt)) mark(sn.x, sn.z, 2.6)
   }
+  // stairs down to the metro
+  for (const a of metroAccess(doc, net)) for (const m of a.mouths) if (m.kind !== 'platform') for (const t of [-0.3, 0, 0.3]) mark(m.x + m.dx * t, m.z + m.dz * t, 0.2)
   // the models of the points of interest
   const half = doc.size / 2
   for (const p of doc.pois ?? []) mark(p.x + 0.5 - half, p.y + 0.5 - half, POI_FOOTPRINT[poiModel(p)] + 0.3)

@@ -5,7 +5,7 @@ import { passesThrough, stopsAt } from '../model/stops'
 import type { ResolvedDesign, StationLayout } from '../model/stationDesign'
 import type { CityDoc, Line, OperatorId, Station } from '../model/types'
 import { clusterByDirection, lineDirectionAtStation, meanDirection, LEVEL_STEP } from '../model/stationGroups'
-import { EMB_H, isUndergroundStation, legBridge, legProfile, stationLift, UG_COVER, UG_LIFT } from '../model/profiles'
+import { EMB_H, isUndergroundStation, legBridge, legProfile, stationLevels, stationLift, UG_COVER, UG_LIFT, UG_STEP } from '../model/profiles'
 import type { BridgeStyle, TrackProfile } from '../model/types'
 import { trainLength, VEHICLES } from '../model/vehicles'
 import { layoutLines } from '../plan/layout'
@@ -1015,17 +1015,19 @@ export function buildNetwork3D(doc: CityDoc): Network3D {
       e.tx = dirs[i].x
       e.tz = dirs[i].z
     })
-    const labels = clusterByDirection(dirs, st.levels ?? 1)
+    const labels = clusterByDirection(dirs, stationLevels(doc, st))
     const levelCount = labels.length ? Math.max(...labels) + 1 : 0
-    // the metro platforms: one underground group below the rest (listed after the surface groups, which stay the station's main one)
+    // the metro platforms: underground groups below the rest, two when the metro lines cross each other (listed after the surface groups, which stay the station's main one)
     const deepDirs = deep.map((e) => lineDirectionAtStation(doc, e.line, st.id) ?? { x: e.tx, z: e.tz })
     deep.forEach((e, i) => {
       e.tx = deepDirs[i].x
       e.tz = deepDirs[i].z
     })
-    for (let k = 0; k < levelCount + (deep.length ? 1 : 0); k++) {
+    const deepLabels = clusterByDirection(deepDirs, 2)
+    const deepCount = deepLabels.length ? Math.max(...deepLabels) + 1 : 0
+    for (let k = 0; k < levelCount + deepCount; k++) {
       const isDeep = k >= levelCount
-      const list = isDeep ? deep : normal.filter((_, i) => labels[i] === k)
+      const list = isDeep ? deep.filter((_, i) => deepLabels[i] === k - levelCount) : normal.filter((_, i) => labels[i] === k)
       const mean = meanDirection(list.map((e) => ({ x: e.tx, z: e.tz })))
       let ax = mean.x
       let az = mean.z
@@ -1037,7 +1039,7 @@ export function buildNetwork3D(doc: CityDoc): Network3D {
         ax = Math.cos(a)
         az = -Math.sin(a)
       }
-      const lift = isDeep ? UG_LIFT : stationLift(doc, st, levelCount, k)
+      const lift = isDeep ? UG_LIFT - UG_STEP * (levelCount + deepCount - 1 - k) : stationLift(doc, st, levelCount, k)
       const g: StationGroup = {
         index: groups.length,
         kind: 'main',

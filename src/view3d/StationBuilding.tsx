@@ -13,34 +13,11 @@ import { TAPER } from './network3d'
 import { smooth01 } from './curves'
 import Bend from './Bend'
 import { Dips, giveWay } from './giveWay'
+import { SIGN_COLOR, signTexture } from './stationSigns'
 import { joinXray, newFold } from './xray'
 
 export const PF_TOP = RAIL_Y + 0.1
 
-export type EntranceSign = 'U' | 'S' | 'Bf' | 'H'
-const SIGN_COLOR: Record<EntranceSign, string> = { U: '#0b4fa8', S: '#1a8a3d', Bf: '#a31a21', H: '#1f8a3a' }
-const signTextures = new Map<EntranceSign, THREE.CanvasTexture>()
-/** Sign above the entrance of a station: U for the metro, S for the S-Bahn, Bf for other trains. */
-function signTexture(sign: EntranceSign) {
-  const hit = signTextures.get(sign)
-  if (hit) return hit
-  const c = document.createElement('canvas')
-  c.width = c.height = 128
-  const g = c.getContext('2d')!
-  g.fillStyle = SIGN_COLOR[sign]
-  g.fillRect(0, 0, 128, 128)
-  g.fillStyle = sign === 'H' ? '#ffd400' : '#fff'
-  g.font = `700 ${sign === 'Bf' ? 72 : 96}px 'Space Grotesk Variable', system-ui, sans-serif`
-  g.textAlign = 'center'
-  g.textBaseline = 'middle'
-  g.fillText(sign, 64, 70)
-  const t = new THREE.CanvasTexture(c)
-  t.colorSpace = THREE.SRGBColorSpace
-  signTextures.set(sign, t)
-  return t
-}
-
-/** Tangents of a sampled curve. */
 function tangentsOf(X: number[], Z: number[]) {
   const n = X.length
   const TX: number[] = []
@@ -96,19 +73,46 @@ function stationTracks(layout: StationLayout, usedZ?: number[], none = false) {
   return b
 }
 
-function platformBoxes(layout: StationLayout) {
+/** An opening in a platform (local: along, across, half sizes) */
+export interface PlatformHole {
+  u: number
+  v: number
+  hl: number
+  hw: number
+}
+export type BoxEnds = [[number, number] | null, [number, number] | null]
+
+function platformBoxes(layout: StationLayout, holes: PlatformHole[] = []) {
   const body: THREE.Matrix4[] = []
   const edge: THREE.Matrix4[] = []
   const h = layout.length / 2
   for (const p of layout.platforms) {
-    const zc = (p.z0 + p.z1) / 2
-    body.push(boxAlong({ x: -h, z: zc }, { x: h, z: zc }, p.z1 - p.z0, PF_TOP - LAND_Y + 0.15, LAND_Y - 0.15, 0))
+    const slab = (x0: number, x1: number, z0: number, z1: number) => {
+      if (x1 - x0 > 0.01 && z1 - z0 > 0.005) body.push(boxAlong({ x: x0, z: (z0 + z1) / 2 }, { x: x1, z: (z0 + z1) / 2 }, z1 - z0, PF_TOP - LAND_Y + 0.15, LAND_Y - 0.15, 0))
+    }
+    let from = -h
+    for (const o of holes.filter((o) => o.v > p.z0 && o.v < p.z1).sort((a, b) => a.u - b.u)) {
+      slab(from, o.u - o.hl, p.z0, p.z1)
+      slab(o.u - o.hl, o.u + o.hl, p.z0, o.v - o.hw)
+      slab(o.u - o.hl, o.u + o.hl, o.v + o.hw, p.z1)
+      from = o.u + o.hl
+    }
+    slab(from, h, p.z0, p.z1)
     // yellow safety edges
     for (const z of [p.z0 + 0.05, p.z1 - 0.05]) edge.push(boxAlong({ x: -h, z }, { x: h, z }, 0.06, 0.02, PF_TOP, 0))
   }
   return { body, edge }
 }
 
+/** Leaves out benches, lamps, displays ... that would stand in an opening (long things such as strips and wires stay) */
+function keepOff<T extends Record<string, THREE.Matrix4[]>>(items: T, holes: PlatformHole[] = []): T {
+  if (!holes.length) return items
+  const stands = (m: THREE.Matrix4) => {
+    const e = m.elements
+    return Math.hypot(e[0], e[1], e[2]) > 2 || Math.hypot(e[8], e[9], e[10]) > 2 || !holes.some((o) => Math.abs(e[12] - o.u) < o.hl + 0.25 && Math.abs(e[14] - o.v) < o.hw + 0.2)
+  }
+  return Object.fromEntries(Object.entries(items).map(([k, l]) => [k, l.filter(stands)])) as T
+}
 
 /**
  * More of a station than platforms and a roof: tactile strips along the platform edge, departure displays with a clock,
@@ -418,12 +422,21 @@ function TramHalt({ layout }: { layout: StationLayout }) {
   )
 }
 
-/** Concrete box around the platforms of an underground station (seen in the underground view). */
-function UndergroundShell({ layout, lift, editor }: { layout: StationLayout; lift: number; /** in the station editor nothing is cut open: the box is glass */ editor: boolean }) {
+/** The hall of an underground station: just as wide as platforms and trains need, its end walls close round the tunnels. */
+function UndergroundShell({ layout, lift, editor, ends }: { layout: StationLayout; lift: number; /** in the station editor nothing is cut open: the box is glass */ editor: boolean; ends?: BoxEnds }) {
   const L = layout.length + 3
-  const W = layout.halfWidth * 2 + 1.6
+  const reach = Math.max(...layout.tracks.map((t) => Math.abs(t.z) + 0.52), ...layout.platforms.flatMap((p) => [Math.abs(p.z0) + 0.1, Math.abs(p.z1) + 0.1]))
+  const both: [number, number] = [Math.min(...layout.tracks.map((t) => t.z)) - 0.62, Math.max(...layout.tracks.map((t) => t.z)) + 0.62]
+  const W = reach * 2
   const y0 = LAND_Y + lift
   const glass = (opacity: number) => (editor ? { transparent: true, opacity, depthWrite: false } : {})
+  // [middle, length] of the wall pieces and [from, to] of the opening at each end
+  const closed = [-1, 1].map((s, i) => {
+    const open = ends ? ends[i] : both
+    const lo = open ? Math.max(-reach, open[0]) : 0
+    const hi = open ? Math.min(reach, open[1]) : 0
+    return { s, open: open ? ([lo, hi] as const) : null, walls: [[-reach, lo], [hi, reach]].filter(([a, b]) => b - a > 0.04) }
+  })
   return (
     <group>
       <mesh position={[0, y0 + 1.2, 0]} userData={{ xray: 'lid' }}>
@@ -431,23 +444,39 @@ function UndergroundShell({ layout, lift, editor }: { layout: StationLayout; lif
         <meshStandardMaterial color="#7d8591" roughness={0.9} {...glass(0.22)} />
       </mesh>
       {[-1, 1].map((sz) => (
-        <mesh key={sz} position={[0, y0 + 0.55, (sz * W) / 2]} scale={[1, 1.4, 1]} userData={{ xray: 'wall' }}>
-          <boxGeometry args={[L, 1, 0.12]} />
-          <meshStandardMaterial color="#8a93a0" roughness={0.9} {...glass(0.4)} />
-        </mesh>
+        <group key={sz}>
+          <mesh position={[0, y0 + 0.55, sz * reach]} scale={[1, 1.4, 1]} userData={{ xray: 'wall' }}>
+            <boxGeometry args={[L, 1, 0.12]} />
+            <meshStandardMaterial color="#c9cfd8" roughness={0.7} {...glass(0.4)} />
+          </mesh>
+          {/* the band with the name of the station */}
+          <mesh position={[0, y0 + 0.3, sz * (reach - 0.065)]} userData={{ xray: 'solid' }}>
+            <boxGeometry args={[L - 0.3, 0.1, 0.012]} />
+            <meshStandardMaterial color="#2f6fb8" roughness={0.6} emissive="#2f6fb8" emissiveIntensity={0.2} />
+          </mesh>
+        </group>
+      ))}
+      {closed.map(({ s, open, walls }) => (
+        <group key={s}>
+          {walls.map(([a, b]) => (
+            <mesh key={a} position={[(s * L) / 2, y0 + 0.55, (a + b) / 2]} scale={[1, 1.4, 1]} userData={{ xray: 'wall' }}>
+              <boxGeometry args={[0.12, 1, b - a + 0.12]} />
+              <meshStandardMaterial color="#c9cfd8" roughness={0.7} {...glass(0.4)} />
+            </mesh>
+          ))}
+          {/* seen from the platform the tunnels run off into the dark (from inside a tunnel these walls do not exist) */}
+          {!editor && open && (
+            <mesh position={[(s * L) / 2, y0 + 0.55, (open[0] + open[1]) / 2]} rotation={[0, (-s * Math.PI) / 2, 0]} userData={{ xray: 'end' }}>
+              <planeGeometry args={[open[1] - open[0], 1.4]} />
+              <meshStandardMaterial color="#0b0d11" roughness={1} />
+            </mesh>
+          )}
+        </group>
       ))}
       <mesh position={[0, y0 - 0.12, 0]}>
         <boxGeometry args={[L, 0.1, W]} />
         <meshStandardMaterial color="#5f6772" roughness={0.9} />
       </mesh>
-      {/* seen from the platform the tunnels run off into the dark (from inside a tunnel these walls do not exist) */}
-      {!editor &&
-        [-1, 1].map((s) => (
-          <mesh key={s} position={[(s * L) / 2, y0 + 0.55, 0]} rotation={[0, (-s * Math.PI) / 2, 0]} userData={{ xray: 'end' }}>
-            <planeGeometry args={[W, 1.4]} />
-            <meshStandardMaterial color="#0b0d11" roughness={1} />
-          </mesh>
-        ))}
     </group>
   )
 }
@@ -511,8 +540,8 @@ function StationBody({
   lift = 0,
   groundY = LAND_Y,
   pillarFree,
-  showUbahn,
-  sign = 'U',
+  holes,
+  ends,
   entrance = null,
   shell = null,
   halt = false,
@@ -540,55 +569,30 @@ function StationBody({
   groundY?: number
   /** true where a pillar may stand (no track of a lower level underneath), in the station's local frame */
   pillarFree?: (x: number, z: number) => boolean
-  showUbahn?: boolean
-  /** sign above the surface entrance */
-  sign?: EntranceSign
+  /** openings in the platforms for stairs down to the metro (see metroAccess.ts) */
+  holes?: PlatformHole[]
+  /** underground: where tracks run through the ends of the station box (see `boxEnds`); default: through both */
+  ends?: BoxEnds
   /** station building beside the main platforms */
   entrance?: 'small' | 'big' | null
   /** draw the closed, roofed station seen from outside instead of the open platforms' roof */
   shell?: StationLook | null
 }) {
   const tracks = useMemo(() => stationTracks(layout, usedZ, noTracks), [layout, usedZ, noTracks])
-  const pf = useMemo(() => platformBoxes(layout), [layout])
+  const pf = useMemo(() => platformBoxes(layout, holes), [layout, holes])
   const ugCover = UG_COVER / liftScale
   const eps = 0.15 / liftScale
-  const furn = useMemo(() => (halt ? { posts: [], heads: [], wood: [], backs: [], boards: [] } : platformFurniture(layout, lift <= ugCover ? 'open' : design.roof)), [layout, design.roof, lift, ugCover, halt])
+  const furn = useMemo(() => (halt ? { posts: [], heads: [], wood: [], backs: [], boards: [] } : keepOff(platformFurniture(layout, lift <= ugCover ? 'open' : design.roof), holes)), [layout, design.roof, lift, ugCover, halt, holes])
   const halfW = layout.halfWidth + 0.25
   const L = layout.length
-  const ubahn = !halt && (showUbahn ?? design.ubahn)
   const roof = halt || lift <= ugCover || shell ? 'open' : design.roof
-  const details = useMemo(() => (halt || shell || lift <= ugCover ? null : platformDetails(layout, design, roof)), [layout, design, halt, shell, lift, ugCover, roof])
-
-  const uEntrance = ubahn || lift <= ugCover ? (
-
-        <group position={[L * 0.18, LAND_Y * 0.55, annex * (layout.halfWidth + 1.0)]} scale={0.45}>
-          {/* stair entrance */}
-          <mesh position={[0, LAND_Y + 0.28, 0]}>
-            <boxGeometry args={[1.5, 0.56, 1.0]} />
-            <meshStandardMaterial color="#cfd6e0" roughness={0.8} />
-          </mesh>
-          <mesh position={[0, LAND_Y + 0.58, 0]}>
-            <boxGeometry args={[1.6, 0.08, 1.1]} />
-            <meshStandardMaterial color="#2f5fb8" roughness={0.6} />
-          </mesh>
-          <mesh position={[-0.9, LAND_Y + 0.9, 0]}>
-            <boxGeometry args={[0.04, 0.7, 0.04]} />
-            <meshStandardMaterial color="#d5dbe4" metalness={0.5} />
-          </mesh>
-          <mesh position={[-0.9, LAND_Y + 1.35, 0]} rotation={[0, Math.PI / 2, 0]}>
-            <boxGeometry args={[0.55, 0.55, 0.05]} />
-            <meshStandardMaterial map={signTexture(sign)} emissive={SIGN_COLOR[sign]} emissiveIntensity={0.45} />
-          </mesh>
-        </group>
-      
-  ) : null
+  const details = useMemo(() => (halt || shell || lift <= ugCover ? null : keepOff(platformDetails(layout, design, roof), holes)), [layout, design, halt, shell, lift, ugCover, roof, holes])
 
   const body = (
     <group>
       {lift > eps && <Supports layout={layout} lift={lift} groundY={groundY} free={pillarFree} />}
       {lift < -eps && lift > ugCover && <PitWalls layout={layout} lift={lift} />}
-      {lift <= ugCover && <UndergroundShell layout={layout} lift={lift} editor={underground} />}
-      {lift <= ugCover && uEntrance}
+      {lift <= ugCover && <UndergroundShell layout={layout} lift={lift} editor={underground} ends={ends} />}
       <group position={[0, lift, 0]}>
       <Boxes items={tracks.ballast} color="#4a4d54" roughness={1} />
       <Boxes items={tracks.rails} color="#d6dde8" roughness={0.3} metalness={0.8} />
@@ -625,33 +629,6 @@ function StationBody({
       {roof === 'glass' && <Vault halfW={halfW} length={L + 1.2} kind="glass" />}
       {roof === 'hall' && <Vault halfW={halfW} length={L + 1.2} kind="hall" />}
       </group>
-
-      {lift > ugCover && uEntrance}
-
-      {ubahn && underground && (
-        <group position={[0, 0, 0]}>
-          {/* metro platform level below ground */}
-          <mesh position={[0, LAND_Y - 2.9, 0]}>
-            <boxGeometry args={[L + 2, 0.2, layout.halfWidth * 2 + 3]} />
-            <meshStandardMaterial color="#4a5260" roughness={0.9} />
-          </mesh>
-          <mesh position={[0, LAND_Y - 2.55, -layout.halfWidth - 1]}>
-            <boxGeometry args={[L + 2, 0.5, 0.2]} />
-            <meshStandardMaterial color="#2f5fb8" roughness={0.6} emissive="#2f5fb8" emissiveIntensity={0.25} />
-          </mesh>
-          <mesh position={[0, LAND_Y - 2.74, 0.4]}>
-            <boxGeometry args={[L, 0.12, 1.6]} />
-            <meshStandardMaterial color="#b7bfc9" roughness={0.9} />
-          </mesh>
-          {/* stairs up to the entrance */}
-          {Array.from({ length: 6 }, (_, i) => (
-            <mesh key={i} position={[L * 0.18, LAND_Y - 2.7 + i * 0.42, layout.halfWidth + 1.9 - i * 0.12 - 0.6]}>
-              <boxGeometry args={[1.2, 0.16, 0.5]} />
-              <meshStandardMaterial color="#cfd6e0" />
-            </mesh>
-          ))}
-        </group>
-      )}
       </group>
     </group>
   )
@@ -716,6 +693,8 @@ export default function StationBuilding(props: ComponentProps<typeof StationBody
   })
   const R = props.layout.scale ?? 1
   const big = useMemo(() => (R === 1 ? props.layout : scaleLayout(props.layout, 1 / R)), [props.layout, R])
+  const holes = useMemo(() => props.holes?.map((o) => ({ u: o.u / R, v: o.v / R, hl: o.hl / R, hw: o.hw / R })), [props.holes, R])
+  const ends = useMemo(() => props.ends?.map((e) => (e ? [e[0] / R, e[1] / R] : null)) as BoxEnds | undefined, [props.ends, R])
   if (R === 1) return <group ref={root}><StationBody {...props} /></group>
   const { lift = 0, groundY = LAND_Y, pillarFree } = props
   return (
@@ -727,6 +706,8 @@ export default function StationBuilding(props: ComponentProps<typeof StationBody
         curve={(props.curve ?? 0) * R}
         lift={lift / R}
         groundY={LAND_Y + (groundY - LAND_Y) / R}
+        holes={holes}
+        ends={ends}
         pillarFree={pillarFree && ((x, z) => pillarFree(x * R, z * R))}
         liftScale={R}
       />

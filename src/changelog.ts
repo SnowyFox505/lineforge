@@ -28,6 +28,31 @@ export interface Release {
  */
 export const RELEASES: Release[] = [
   {
+    version: '0.47.0',
+    date: '2026-12-24',
+    headline: 'U-Bahnhöfe mit echten Wegen nach unten',
+    changes: [
+      {
+        title: 'Treppen auf dem Gehweg',
+        what: 'Jeder unterirdische Bahnhof hat jetzt richtige Zugänge: eine Öffnung im Boden mit Stufen, Geländer, Glasdach und leuchtendem Würfelschild. Sie stehen neben der Fahrbahn, verteilt um den Bahnhof, am Flughafen vor dem Terminal.',
+        how: 'Das entsteht von selbst, sobald eine Linie unter der Erde hält. Große Umsteigebahnhöfe bekommen bis zu vier Zugänge.',
+        benefit: 'Man sieht in der Stadt sofort, wo es zur U-Bahn hinuntergeht.',
+      },
+      {
+        title: 'Alles ist verbunden',
+        what: 'Von der Straße führt ein Gang in eine Zwischenebene und von dort Treppen auf jeden Bahnsteig. Liegt ein Bahnhof darüber, haben auch seine Bahnsteige Treppen nach unten. Die Bahnhofswände schließen jetzt genau an den Tunnel an.',
+        how: 'Eine U-Bahn antippen und verfolgen oder rechts auf den Knopf mit den Ebenen tippen. Auch der Bahnhofs-Editor zeigt jetzt genau das, was in der Stadt steht.',
+        benefit: 'Umsteigen sieht endlich aus wie Umsteigen.',
+      },
+      {
+        title: 'Kreuzende U-Bahnen halten übereinander',
+        what: 'Kreuzen sich zwei Linien in einem unterirdischen Bahnhof, bekommt jede ihren eigenen Bahnsteig, einen über dem anderen, mit Treppen dazwischen. Behoben: Bei zwei Ebenen kam die U-Bahn bisher an die Oberfläche.',
+        how: 'Passiert von selbst. Im Bahnhofs-Editor kannst du unter „Ebenen“ wieder eine einzige Ebene wählen.',
+        benefit: 'Die Züge fahren nicht mehr durcheinander hindurch.',
+      },
+    ],
+  },
+  {
     version: '0.46.0',
     date: '2026-12-24',
     headline: 'Durchschauen, wie es sein soll',

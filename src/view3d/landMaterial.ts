@@ -29,18 +29,38 @@ const GLASS = /* glsl */ `
       }
       #include <opaque_fragment>`
 
+/** Openings in the ground for the stairs down to the metro (filled by `useGroundHoles`) */
+export const groundHoles = { cells: { value: null as THREE.Texture | null }, list: { value: null as THREE.Texture | null }, size: { value: 0 } }
+const HOLES = /* glsl */ `
+uniform highp sampler2D uHoleCells, uHoles;
+uniform float uHoleSize;
+bool lfHole(int i, vec2 w) {
+  if (i == 0) return false;
+  vec4 o = texelFetch(uHoles, ivec2(0, i - 1), 0);
+  vec2 r = texelFetch(uHoles, ivec2(1, i - 1), 0).xy;
+  vec2 p = w - o.xy;
+  return abs(dot(p, o.zw)) < r.x && abs(dot(p, vec2(-o.w, o.z))) < r.y;
+}
+`
+
 /** The ground: fine grain close up, bare rock on steep slopes and snow on the peaks (plus the x-ray bubble). */
 export const landMaterial = {
   onBeforeCompile: (shader: THREE.WebGLProgramParametersWithUniforms) => {
     xrayCompile(shader, 'ground')
     shader.uniforms.uLfNight = night
+    Object.assign(shader.uniforms, { uHoleCells: groundHoles.cells, uHoles: groundHoles.list, uHoleSize: groundHoles.size })
     shader.vertexShader = 'varying vec3 vLfN;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vLfN = normal;')
     shader.fragmentShader =
       'varying vec3 vLfN;\nuniform float uLfNight;\n' +
       NOISE +
+      HOLES +
       shader.fragmentShader.replace('#include <opaque_fragment>', GLASS).replace(
         '#include <map_fragment>',
         `#include <map_fragment>
+      if (uHoleSize > 0.0) {
+        vec4 c = floor(texelFetch(uHoleCells, ivec2(clamp(floor(vXrWorld.xz + uHoleSize * 0.5), 0.0, uHoleSize - 1.0)), 0) * 255.0 + 0.5);
+        if (lfHole(int(c.r + c.g * 256.0), vXrWorld.xz) || lfHole(int(c.b + c.a * 256.0), vXrWorld.xz)) discard;
+      }
       {
         vec2 p = vXrWorld.xz;
         float px = length(fwidth(p));
