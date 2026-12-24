@@ -28,6 +28,31 @@ export interface Release {
  */
 export const RELEASES: Release[] = [
   {
+    version: '0.46.0',
+    date: '2026-12-24',
+    headline: 'Durchschauen, wie es sein soll',
+    changes: [
+      {
+        title: 'Neue Untergrundansicht',
+        what: 'Die Stadt versinkt zu einem flachen Modell, der Boden wird zu dunklem Glas, und alle Linien leuchten in ihrer Farbe. In den Tunneln läuft ein Licht mit.',
+        how: 'In 3D rechts auf den Knopf mit den Ebenen tippen, noch einmal tippen bringt die Stadt zurück.',
+        benefit: 'Du siehst auf einen Blick, wo deine Tunnel liegen und wo sich Linien kreuzen.',
+      },
+      {
+        title: 'Freie Sicht auf deinen Zug',
+        what: 'Steht ein Haus, ein Baum oder ein Bahnhofsdach zwischen dir und dem Zug, öffnet sich dort ein sauberes Fenster. Unter der Erde öffnet sich der Boden wie eine Baugrube mit Erdschichten, und der Tunnel liegt offen vor dir.',
+        how: 'Einen Zug antippen und mitfahren, das Fenster öffnet und schließt sich von selbst.',
+        benefit: 'Du verlierst deinen Zug nicht mehr aus den Augen, auch in Kurven und in der Bahnhofshalle.',
+      },
+      {
+        title: 'Cockpit im Tunnel',
+        what: 'Im Cockpit fährst du unter der Erde jetzt durch einen richtigen, geschlossenen Tunnel mit Lampen an den Wänden.',
+        how: 'Einem Zug folgen und „Cockpit“ wählen.',
+        benefit: 'U-Bahn fahren fühlt sich endlich nach U-Bahn an.',
+      },
+    ],
+  },
+  {
     version: '0.45.0',
     date: '2026-12-24',
     headline: 'Die Fahrzeuge haben eine eigene Bühne',

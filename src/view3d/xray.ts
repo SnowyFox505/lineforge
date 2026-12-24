@@ -32,10 +32,11 @@ export const xray = {
 /**
  * What a material does: `solid` houses, trees, stations (window, pit, sinks in the underground view) · `ghost` the same, but it loses
  * its colours there · `ground` land and water (only the pit) · `rail` tracks and bridges (only the window: they show where a line
- * crosses above) · `lid` tunnel ceilings (gone when open) · `wall` tunnel walls (cut low when open)
+ * crosses above) · `lid` tunnel ceilings (gone when open) · `wall` tunnel walls (cut low when open) ·
+ * `car` trains (never cut, only lit by the tunnel lamps)
  */
-export type XrayKind = 'solid' | 'ghost' | 'ground' | 'rail' | 'lid' | 'wall'
-const KINDS: XrayKind[] = ['solid', 'ghost', 'ground', 'rail', 'lid', 'wall']
+export type XrayKind = 'solid' | 'ghost' | 'ground' | 'rail' | 'lid' | 'wall' | 'car'
+const KINDS: XrayKind[] = ['solid', 'ghost', 'ground', 'rail', 'lid', 'wall', 'car']
 
 const VERTEX = /* glsl */ `
 #define LF_XR
@@ -60,7 +61,7 @@ float xrLine(float gap) {
 vec2 xrCut(vec3 w) {
   float cut = -1.0;
   float line = 0.0;
-#if XR_KIND != 2
+#if XR_KIND != 2 && XR_KIND != 6
   if (uXrWindow > 0.001) {
     // the point of the train that this line of sight passes nearest to
     vec3 ray = w - cameraPosition;
@@ -83,7 +84,7 @@ vec2 xrCut(vec3 w) {
     if (w.y > p.y + 0.09) cut = max(cut, uXrNear - far);
   }
 #endif
-#if XR_KIND != 3
+#if XR_KIND != 3 && XR_KIND != 6
   if (uXrPitR > 0.001) {
     float gap = uXrPitR - length(w.xz - uXrPit.xz);
   #if XR_KIND != 2

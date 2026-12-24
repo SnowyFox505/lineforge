@@ -50,9 +50,9 @@ export default function Trains3D({ net }: { net: Network3D }) {
   const groups = useRef<(THREE.Group | null)[][]>([])
   const hits = useRef<(THREE.Mesh | null)[][]>([])
   const select = useEditor((s) => s.setFollow)
-  // other trains in front of the followed one are cut open too, and tunnels light the cars
+  // the lamps of the tunnels light the cars
   const root = useRef<THREE.Group>(null)
-  useEffect(() => joinXray(root.current, 'rail'), [sim])
+  useEffect(() => joinXray(root.current, 'car'), [sim])
   // a train's "at" / "to" is a platform track key: `${stationId}|${track}`
   const stationName = (key: string | null) => (key ? net.stations[key.split('|')[0]]?.st.name ?? '' : '')
 
