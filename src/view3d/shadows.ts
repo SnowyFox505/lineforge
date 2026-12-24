@@ -81,7 +81,7 @@ function markCasters(root: THREE.Object3D): number {
       if (mat.isMeshStandardMaterial && !mat.transparent) {
         m.castShadow = m.receiveShadow = true
         n += (m as THREE.InstancedMesh).count ?? 1
-      }
+      } else m.castShadow = false
     }
     o.children.forEach(walk)
   }

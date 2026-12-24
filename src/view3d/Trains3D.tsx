@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber'
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useEditor } from '../store/editorStore'
 import { followState, trainPick } from './follow'
@@ -11,6 +11,7 @@ import { bindNet } from '../sim/world'
 import { carPoses } from './trainSim'
 import { makeSignMaterial, setSign } from './destSign'
 import { CarMesh } from './vehicles3d'
+import { joinXray } from './xray'
 
 const qYaw = new THREE.Quaternion()
 const qPitch = new THREE.Quaternion()
@@ -49,6 +50,9 @@ export default function Trains3D({ net }: { net: Network3D }) {
   const groups = useRef<(THREE.Group | null)[][]>([])
   const hits = useRef<(THREE.Mesh | null)[][]>([])
   const select = useEditor((s) => s.setFollow)
+  // other trains in front of the followed one are cut open too, and tunnels light the cars
+  const root = useRef<THREE.Group>(null)
+  useEffect(() => joinXray(root.current, 'rail'), [sim])
   // a train's "at" / "to" is a platform track key: `${stationId}|${track}`
   const stationName = (key: string | null) => (key ? net.stations[key.split('|')[0]]?.st.name ?? '' : '')
 
@@ -79,8 +83,8 @@ export default function Trains3D({ net }: { net: Network3D }) {
         followState.pos.set(h.x, h.y + RAIL_Y, h.z)
         followState.dir.set(h.tx * Math.cos(h.pitch), Math.sin(h.pitch), h.tz * Math.cos(h.pitch)).normalize()
         followState.underground = h.y < -0.9
-        // within a platform's length (plus a run-up) of a stop of its line
-        followState.inStation = tr.net.stops.some((st) => Math.abs(tr.s - st.d) < st.half + 6)
+        const last = poses[poses.length - 1]
+        followState.tail.set(last.x, last.y + RAIL_Y, last.z)
         followState.line = tr.net.line.name
         followState.color = tr.net.line.color
         followState.status = tr.phase === 'dwell' ? `Halt in ${stationName(tr.at)}` : `Weiter nach ${stationName(tr.to)}`
@@ -90,7 +94,7 @@ export default function Trains3D({ net }: { net: Network3D }) {
   })
 
   return (
-    <group>
+    <group ref={root}>
       {sim.trains.map((tr, ti) => (
         <group
           key={tr.id}

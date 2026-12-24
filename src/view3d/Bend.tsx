@@ -67,6 +67,9 @@ export default function Bend({ k, children }: { k: number; children: ReactNode }
                 bendPos.z = z;
               }
               vec4 mvPosition = viewMatrix * (uBendFrame * bendPos);
+              #ifdef LF_XR
+                vXrWorld = (uBendFrame * bendPos).xyz; // see-through cuts (xray.ts) need the bent place
+              #endif
               gl_Position = projectionMatrix * mvPosition;
               `,
             )

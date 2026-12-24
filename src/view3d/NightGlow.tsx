@@ -3,6 +3,7 @@ import { useMemo } from 'react'
 import * as THREE from 'three'
 import { UG_COVER } from '../model/profiles'
 import { night, poolTexture } from './night'
+import { xray, xrayMaterial } from './xray'
 import type { Network3D } from './network3d'
 
 /**
@@ -12,7 +13,7 @@ import type { Network3D } from './network3d'
  */
 export default function NightGlow({ net }: { net: Network3D }) {
   const material = useMemo(
-    () => new THREE.MeshBasicMaterial({ map: poolTexture() ?? undefined, color: '#ff9d45', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2 }),
+    () => new THREE.MeshBasicMaterial({ map: poolTexture() ?? undefined, color: '#ff9d45', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, ...xrayMaterial('ground') }),
     [],
   )
   const pools = useMemo(() => {
@@ -28,7 +29,7 @@ export default function NightGlow({ net }: { net: Network3D }) {
   }, [net])
 
   useFrame(() => {
-    material.opacity = night.value * 0.7
+    material.opacity = night.value * 0.7 * (1 - xray.see.value)
     material.visible = night.value > 0.01
   })
 

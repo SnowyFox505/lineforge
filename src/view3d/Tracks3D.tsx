@@ -5,6 +5,7 @@ import { LAND_Y, RAIL_Y, TRAM_ROAD_TOP } from './heights'
 import { UG_COVER } from '../model/profiles'
 import { windowsCompile } from './night'
 import { xrayCompile, xrayMaterial } from './xray'
+import type { XrayKind } from './xray'
 import { addBridge } from './Bridges3D'
 import { posOn, TRAM_DIP } from './network3d'
 import type { LineNet, Network3D, P } from './network3d'
@@ -51,13 +52,13 @@ const tint = new THREE.Color()
 /** x-ray dissolve plus lit windows */
 const windowedXray = {
   onBeforeCompile: (shader: THREE.WebGLProgramParametersWithUniforms) => {
-    xrayCompile(shader)
+    xrayCompile(shader, 'ghost')
     windowsCompile(shader)
   },
   customProgramCacheKey: () => 'lf-xray-windows',
 }
 
-export function Boxes({ items, color, roughness = 0.9, metalness = 0, emissive, shape = 'box', geo, opacity, xray, windows, tints }: { items: THREE.Matrix4[]; color: string; /** a colour of its own for every item (then `color` should be white) */ tints?: string[]; roughness?: number; metalness?: number; emissive?: number; shape?: 'box' | 'cyl'; geo?: THREE.BufferGeometry; opacity?: number; xray?: boolean; windows?: boolean }) {
+export function Boxes({ items, color, roughness = 0.9, metalness = 0, emissive, shape = 'box', geo, opacity, xray, glass, windows, tints }: { items: THREE.Matrix4[]; color: string; /** a colour of its own for every item (then `color` should be white) */ tints?: string[]; roughness?: number; metalness?: number; emissive?: number; shape?: 'box' | 'cyl'; geo?: THREE.BufferGeometry; opacity?: number; /** takes part in seeing through things */ xray?: XrayKind; /** see-through while the underground view is on */ glass?: boolean; windows?: boolean }) {
   const ref = useRef<THREE.InstancedMesh>(null)
   useLayoutEffect(() => {
     const m = ref.current
@@ -74,7 +75,7 @@ export function Boxes({ items, color, roughness = 0.9, metalness = 0, emissive, 
   return (
     <instancedMesh ref={ref} args={[undefined, undefined, items.length]} frustumCulled={false}>
       {geo ? <primitive object={geo} attach="geometry" /> : shape === 'box' ? <boxGeometry args={[1, 1, 1]} /> : <cylinderGeometry args={[1, 1, 1, 12]} />}
-      <meshStandardMaterial color={color} roughness={roughness} metalness={metalness} emissive={emissive ? color : '#000'} emissiveIntensity={emissive ?? 0} transparent={opacity !== undefined} opacity={opacity ?? 1} {...(windows ? windowedXray : xray ? xrayMaterial : {})} />
+      <meshStandardMaterial key={glass ? 'glass' : 'solid'} depthWrite={!glass} color={color} roughness={roughness} metalness={metalness} emissive={emissive ? color : '#000'} emissiveIntensity={emissive ?? 0} transparent={glass || opacity !== undefined} opacity={opacity ?? 1} {...(windows ? windowedXray : xray ? xrayMaterial(xray) : {})} />
     </instancedMesh>
   )
 }
@@ -88,6 +89,8 @@ export interface Bufs {
   handrails: THREE.Matrix4[]
   piers: THREE.Matrix4[]
   walls: THREE.Matrix4[]
+  /** retaining walls of open cuttings */
+  trench: THREE.Matrix4[]
   roads: THREE.Matrix4[]
   curbs: THREE.Matrix4[]
   /** arched walls (embankments, masonry bridges) grouped by colour and proportion */
@@ -97,9 +100,10 @@ export interface Bufs {
   cables: THREE.Matrix4[]
   concrete: THREE.Matrix4[]
   ceilings: THREE.Matrix4[]
+  lamps: THREE.Matrix4[]
 }
 
-export const emptyBufs = (): Bufs => ({ ballast: [], rails: [], buffers: [], girders: [], posts: [], handrails: [], piers: [], walls: [], roads: [], curbs: [], arcGroups: new Map(), iron: [], steel: [], cables: [], concrete: [], ceilings: [] })
+export const emptyBufs = (): Bufs => ({ ballast: [], rails: [], buffers: [], girders: [], posts: [], handrails: [], piers: [], walls: [], trench: [], roads: [], curbs: [], arcGroups: new Map(), iron: [], steel: [], cables: [], concrete: [], ceilings: [], lamps: [] })
 
 /** One track as a chain of short boxes that follows the (curved, possibly rising) sample points exactly. */
 export function addTrack(b: Bufs, X: number[], Z: number[], Y: number[], TX: number[], TZ: number[], buffers = true) {
@@ -278,12 +282,48 @@ export function addArches(b: Bufs, net: Network3D, ln: LineNet, d0: number, d1: 
 
 /** Tunnel box around the track where it runs under the ground (seen in the underground view). */
 function addTunnel(b: Bufs, ln: LineNet) {
+  // how far the tracks reach to either side of the axis: the tube widens where they fan out before a station
+  const lo = new Float32Array(ln.n)
+  const hi = new Float32Array(ln.n)
+  const reach = (j: number, x: number, z: number) => {
+    const o = -(x - ln.cx[j]) * ln.tz[j] + (z - ln.cz[j]) * ln.tx[j]
+    lo[j] = Math.min(lo[j], o)
+    hi[j] = Math.max(hi[j], o)
+  }
+  for (let j = 0; j < ln.n; j++) {
+    reach(j, ln.fx[j], ln.fz[j])
+    reach(j, ln.bx[j], ln.bz[j])
+  }
+  for (const s of ln.sidings) {
+    for (let i = 0; i < s.x.length; i++) {
+      let best = 0
+      let d = Infinity
+      for (let j = 0; j < ln.n; j++) {
+        const e = (ln.cx[j] - s.x[i]) ** 2 + (ln.cz[j] - s.z[i]) ** 2
+        if (e < d) [d, best] = [e, j]
+      }
+      if (Math.abs(ln.cy[best] - s.y[i]) < 0.5) for (const j of [best - 1, best, best + 1]) if (j >= 0 && j < ln.n) reach(j, s.x[i], s.z[i])
+    }
+  }
+  const at = (j: number, o: number) => ({ x: ln.cx[j] - ln.tz[j] * o, z: ln.cz[j] + ln.tx[j] * o })
+  const SIDE = 0.47 * RAIL
+  // on the platforms the box of the station takes over (UndergroundShell)
+  const inStation = (d: number) => ln.stops.some((s) => Math.abs(d - s.d) < s.half + 0.3)
   for (let j = 0; j < ln.n - 1; j++) {
-    if (ln.cy[j] > UG_COVER + 0.12 || ln.cy[j + 1] > UG_COVER + 0.12) continue
-    b.ceilings.push(boxAlong3(ln.cx[j], ln.cy[j], ln.cz[j], ln.cx[j + 1], ln.cy[j + 1], ln.cz[j + 1], 1.5 * RAIL, 0.1, RAIL_Y + 0.95 * RAIL, 0.06))
-    for (const sgn of [-1, 1]) {
-      const o = 0.68 * RAIL * sgn
-      b.walls.push(boxAlong3(ln.cx[j] - ln.tz[j] * o, ln.cy[j], ln.cz[j] + ln.tx[j] * o, ln.cx[j + 1] - ln.tz[j + 1] * o, ln.cy[j + 1], ln.cz[j + 1] + ln.tx[j + 1] * o, 0.1, 1.05 * RAIL, RAIL_Y - 0.1, 0.06))
+    if (ln.cy[j] > UG_COVER + 0.12 || ln.cy[j + 1] > UG_COVER + 0.12 || (inStation(ln.cum[j]) && inStation(ln.cum[j + 1]))) continue
+    const mid = [at(j, (lo[j] + hi[j]) / 2), at(j + 1, (lo[j + 1] + hi[j + 1]) / 2)]
+    const wide = Math.max(hi[j] - lo[j], hi[j + 1] - lo[j + 1]) + SIDE * 2 + 0.12
+    b.ceilings.push(boxAlong3(mid[0].x, ln.cy[j], mid[0].z, mid[1].x, ln.cy[j + 1], mid[1].z, wide, 0.1, RAIL_Y + 0.95 * RAIL, 0.06))
+    for (const [k, sgn] of [[lo, -1], [hi, 1]] as const) {
+      const p = at(j, k[j] + SIDE * sgn)
+      const q = at(j + 1, k[j + 1] + SIDE * sgn)
+      // up into the ceiling, no gap
+      b.walls.push(boxAlong3(p.x, ln.cy[j], p.z, q.x, ln.cy[j + 1], q.z, 0.1, 0.95 * RAIL + 0.14, RAIL_Y - 0.1, 0.06))
+      // a lamp on alternating sides
+      if (j % 10 === (sgn > 0 ? 0 : 5)) {
+        const l = at(j, k[j] + (SIDE - 0.055) * sgn)
+        b.lamps.push(matrixAt(l.x, ln.cy[j] + RAIL_Y + 0.72 * RAIL, l.z, Math.atan2(-ln.tz[j], ln.tx[j]), 0.14, 0.018, 0.012))
+      }
     }
   }
 }
@@ -329,7 +369,7 @@ function addTrenchWalls(b: Bufs, ln: LineNet) {
     if (h < 0.2 || ln.cy[j] <= UG_COVER || ln.cy[j + 1] <= UG_COVER) continue
     for (const sgn of [-1, 1]) {
       const o = 0.95 * RAIL * sgn
-      b.walls.push(
+      b.trench.push(
         boxAlong3(ln.cx[j] - ln.tz[j] * o, 0, ln.cz[j] + ln.tx[j] * o, ln.cx[j + 1] - ln.tz[j + 1] * o, 0, ln.cz[j + 1] + ln.tx[j + 1] * o, 0.14, h, y0, 0.08),
       )
     }
@@ -386,25 +426,27 @@ export default function Tracks3D({ net }: { net: Network3D }) {
 
   return (
     <group>
-      <Boxes items={data.ballast} color="#4a4d54" roughness={1} />
-            <Boxes items={data.rails} color="#d6dde8" roughness={0.3} metalness={0.8} />
-      <Boxes items={data.buffers} color="#c0392b" roughness={0.7} />
-      <Boxes items={data.girders} color="#8d96a3" roughness={0.8} />
-      <Boxes items={data.handrails} color="#cfd5de" roughness={0.5} metalness={0.4} />
-      <Boxes items={data.posts} color="#cfd5de" roughness={0.5} metalness={0.4} />
-      <Boxes items={data.piers} color="#9aa3af" roughness={0.9} shape="cyl" />
-      <Boxes items={data.walls} color="#b4bcc7" roughness={0.9} xray />
-      <Boxes items={data.roads} color="#2d3138" roughness={0.95} />
-      <Boxes items={data.curbs} color="#8e969f" roughness={0.9} />
+      <Boxes items={data.ballast} color="#4a4d54" roughness={1} xray="rail" />
+      <Boxes items={data.rails} color="#d6dde8" roughness={0.3} metalness={0.8} xray="rail" />
+      <Boxes items={data.buffers} color="#c0392b" roughness={0.7} xray="rail" />
+      <Boxes items={data.girders} color="#8d96a3" roughness={0.8} xray="rail" />
+      <Boxes items={data.handrails} color="#cfd5de" roughness={0.5} metalness={0.4} xray="rail" />
+      <Boxes items={data.posts} color="#cfd5de" roughness={0.5} metalness={0.4} xray="rail" />
+      <Boxes items={data.piers} color="#9aa3af" roughness={0.9} shape="cyl" xray="rail" />
+      <Boxes items={data.trench} color="#b4bcc7" roughness={0.9} xray="rail" />
+      <Boxes items={data.walls} color="#8d97a5" roughness={0.9} xray="wall" />
+      <Boxes items={data.roads} color="#2d3138" roughness={0.95} xray="rail" />
+      <Boxes items={data.curbs} color="#8e969f" roughness={0.9} xray="rail" />
       {[...data.arcGroups.entries()].map(([key, items]) => {
         const [col, aspect] = key.split('|')
-        return <Boxes key={key} items={items} color={ARCH_COLOR[col]} roughness={0.95} geo={archGeometry(Number(aspect))} />
+        return <Boxes key={key} items={items} color={ARCH_COLOR[col]} roughness={0.95} geo={archGeometry(Number(aspect))} xray="rail" />
       })}
-      <Boxes items={data.iron} color="#56707a" roughness={0.6} metalness={0.5} />
-      <Boxes items={data.steel} color="#e9eef4" roughness={0.4} metalness={0.4} />
-      <Boxes items={data.cables} color="#cfd6de" roughness={0.5} metalness={0.3} />
-      <Boxes items={data.concrete} color="#d7dce3" roughness={0.8} />
-      <Boxes items={data.ceilings} color="#7d8591" roughness={0.9} xray />
+      <Boxes items={data.iron} color="#56707a" roughness={0.6} metalness={0.5} xray="rail" />
+      <Boxes items={data.steel} color="#e9eef4" roughness={0.4} metalness={0.4} xray="rail" />
+      <Boxes items={data.cables} color="#cfd6de" roughness={0.5} metalness={0.3} xray="rail" />
+      <Boxes items={data.concrete} color="#d7dce3" roughness={0.8} xray="rail" />
+      <Boxes items={data.ceilings} color="#7d8591" roughness={0.9} xray="lid" />
+      <Boxes items={data.lamps} color="#ffe2ac" emissive={1.4} xray="lid" />
     </group>
   )
 }

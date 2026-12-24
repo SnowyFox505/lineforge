@@ -265,7 +265,7 @@ export function gableGeometry(): THREE.BufferGeometry {
 }
 
 /** The houses of the city and suburb areas: walls with windows, tiled gable roofs or flat roofs with a parapet. */
-export default function Buildings3D({ doc, net }: { doc: CityDoc; net: Network3D }) {
+export default function Buildings3D({ doc, net, glass }: { doc: CityDoc; net: Network3D; glass?: boolean }) {
   const sets = useMemo(() => {
     const walls = { items: [] as THREE.Matrix4[], tints: [] as string[] }
     const roofs = { items: [] as THREE.Matrix4[], tints: [] as string[] }
@@ -301,9 +301,9 @@ export default function Buildings3D({ doc, net }: { doc: CityDoc; net: Network3D
   const gable = useMemo(gableGeometry, [])
   return (
     <group>
-      <Boxes items={sets.walls.items} tints={sets.walls.tints} color="#ffffff" roughness={0.88} xray windows />
-      <Boxes items={sets.roofs.items} tints={sets.roofs.tints} color="#ffffff" geo={gable} roughness={0.9} xray />
-      <Boxes items={sets.flats.items} tints={sets.flats.tints} color="#ffffff" roughness={0.9} xray />
+      <Boxes items={sets.walls.items} tints={sets.walls.tints} color="#ffffff" roughness={0.88} xray="ghost" glass={glass} windows />
+      <Boxes items={sets.roofs.items} tints={sets.roofs.tints} color="#ffffff" geo={gable} roughness={0.9} xray="ghost" glass={glass} />
+      <Boxes items={sets.flats.items} tints={sets.flats.tints} color="#ffffff" roughness={0.9} xray="ghost" glass={glass} />
     </group>
   )
 }

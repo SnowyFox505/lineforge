@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber'
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { poiModel, POI_FOOTPRINT } from '../model/poi'
 import type { PoiModel } from '../model/poi'
@@ -12,6 +12,7 @@ import { DOME, WHEEL } from './poiAttractions'
 import { CLOCK, HALL_CLOCK } from './poiLandmarks'
 import { kitMaterial } from './poiKit'
 import { poiPart } from './poiModels'
+import { joinXray } from './xray'
 
 /** The points of interest in 3D: merged models (see poiKit.ts) plus the few parts that move or are see-through. */
 
@@ -122,8 +123,10 @@ export default function Pois3D({ net }: { net: Network3D }) {
   const pois = useEditor((s) => s.doc.pois)
   const size = useEditor((s) => s.doc.size)
   const half = size / 2
+  const root = useRef<THREE.Group>(null)
+  useEffect(() => joinXray(root.current))
   return (
-    <>
+    <group ref={root}>
       {(pois ?? []).map((p) => {
         const x = p.x + 0.5 - half
         const z = p.y + 0.5 - half
@@ -140,6 +143,6 @@ export default function Pois3D({ net }: { net: Network3D }) {
           </group>
         )
       })}
-    </>
+    </group>
   )
 }

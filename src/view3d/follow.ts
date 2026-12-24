@@ -34,10 +34,10 @@ export const followState = {
   /** world position of the train's head (rail level) and its direction of travel */
   pos: new THREE.Vector3(),
   dir: new THREE.Vector3(1, 0, 0),
+  /** the other end of the train */
+  tail: new THREE.Vector3(),
   /** true while the train is below the ground */
   underground: false,
-  /** true while the train is in or just before a station: roofs and halls open up around it */
-  inStation: false,
   line: '',
   color: '#ffffff',
   status: '',
@@ -60,14 +60,15 @@ export function cameraFor(mode: FixedFollowMode, pos: THREE.Vector3, dir: THREE.
   right.crossVectors(flat, up).normalize()
   const lift = underground ? 1.15 : 1
   if (mode === 'chase') {
-    out.position.copy(pos).addScaledVector(flat, -5.6).addScaledVector(up, 2.5 * lift)
-    out.look.copy(pos).addScaledVector(flat, 2.6).addScaledVector(up, 0.3)
+    out.position.copy(pos).addScaledVector(flat, -4.1).addScaledVector(up, 1.8 * lift)
+    out.look.copy(pos).addScaledVector(flat, 0.3).addScaledVector(up, -0.35)
   } else if (mode === 'side') {
-    out.position.copy(pos).addScaledVector(right, 5.4).addScaledVector(up, 2.1 * lift).addScaledVector(flat, -1.2)
-    out.look.copy(pos).addScaledVector(up, 0.3)
+    out.position.copy(pos).addScaledVector(right, 4.1).addScaledVector(up, 1.55 * lift).addScaledVector(flat, -1.5)
+    out.look.copy(pos).addScaledVector(flat, -0.4).addScaledVector(up, 0.02)
   } else {
-    out.position.copy(pos).addScaledVector(flat, 1.15).addScaledVector(up, 0.42)
-    out.look.copy(pos).addScaledVector(flat, 9).addScaledVector(up, 0.25 + dir.y * 4)
+    // in a tunnel the driver's eye has to stay below the ceiling
+    out.position.copy(pos).addScaledVector(flat, underground ? 0.3 : 1.15).addScaledVector(up, underground ? 0.115 : 0.42)
+    out.look.copy(pos).addScaledVector(flat, underground ? 2 : 9).addScaledVector(up, underground ? 0.1 + dir.y * 2 : 0.25 + dir.y * 4)
   }
   return out
 }

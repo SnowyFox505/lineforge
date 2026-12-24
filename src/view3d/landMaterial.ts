@@ -1,6 +1,7 @@
 import type * as THREE from 'three'
 import { sky } from './sky'
 import { night } from './night'
+import { WATER_THRESHOLD } from '../model/terrainField'
 import { xrayCompile } from './xray'
 
 const NOISE = /* glsl */ `
@@ -17,16 +18,27 @@ float lfNoise(vec2 p) {
 }
 `
 
+/** The underground view: the ground becomes dark glass on which streets and districts are only just visible, clearer the steeper you look down */
+const GLASS = /* glsl */ `
+      if (uXrSee > 0.001) {
+        vec3 look = normalize(cameraPosition - vXrWorld);
+        float bright = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+        vec3 glass = mix(vec3(0.014, 0.027, 0.048), vec3(0.055, 0.098, 0.15), smoothstep(0.1, 0.75, bright));
+        outgoingLight = mix(outgoingLight, glass, uXrSee);
+        diffuseColor.a = mix(1.0, mix(0.86, 0.5, smoothstep(0.05, 0.7, look.y)), uXrSee);
+      }
+      #include <opaque_fragment>`
+
 /** The ground: fine grain close up, bare rock on steep slopes and snow on the peaks (plus the x-ray bubble). */
 export const landMaterial = {
   onBeforeCompile: (shader: THREE.WebGLProgramParametersWithUniforms) => {
-    xrayCompile(shader)
+    xrayCompile(shader, 'ground')
     shader.uniforms.uLfNight = night
     shader.vertexShader = 'varying vec3 vLfN;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vLfN = normal;')
     shader.fragmentShader =
       'varying vec3 vLfN;\nuniform float uLfNight;\n' +
       NOISE +
-      shader.fragmentShader.replace(
+      shader.fragmentShader.replace('#include <opaque_fragment>', GLASS).replace(
         '#include <map_fragment>',
         `#include <map_fragment>
       {
@@ -50,11 +62,13 @@ export const landMaterial = {
 /** Water: small moving waves, the sky mirrored at a flat angle, glints of the sun. */
 export const waterMaterial = {
   onBeforeCompile: (shader: THREE.WebGLProgramParametersWithUniforms) => {
-    xrayCompile(shader)
+    xrayCompile(shader, 'ground')
     shader.uniforms.uTime = sky.uniforms.uTime
     shader.uniforms.uSkyCol = sky.uniforms.uMiddle
+    // the river is drawn cell by cell; through the glass ground only the water itself may show, with its smooth bank
+    shader.vertexShader = 'attribute float aWater;\nvarying float vWater;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vWater = aWater;')
     shader.fragmentShader =
-      'uniform float uTime;\nuniform vec3 uSkyCol;\n' +
+      'varying float vWater;\nuniform float uTime;\nuniform vec3 uSkyCol;\n' +
       NOISE +
       shader.fragmentShader
         .replace(
@@ -78,6 +92,9 @@ export const waterMaterial = {
         float fresnel = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
         outgoingLight = mix(outgoingLight, uSkyCol, fresnel * 0.65);
         diffuseColor.a = mix(diffuseColor.a, 0.96, fresnel);
+        if (uXrSee > 0.02 && vWater < ${WATER_THRESHOLD.toFixed(3)}) discard;
+        outgoingLight = mix(outgoingLight, vec3(0.04, 0.17, 0.27), uXrSee);
+        diffuseColor.a = mix(diffuseColor.a, 0.6, uXrSee);
       }
       #include <opaque_fragment>`,
         )

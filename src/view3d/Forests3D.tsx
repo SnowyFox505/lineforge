@@ -185,7 +185,7 @@ function crownGeometry(): THREE.BufferGeometry {
 }
 
 /** Pines on the forest areas, round trees in towns, gardens and on the meadows (all instanced). */
-export default function Forests3D({ doc, net }: { doc: CityDoc; net: Network3D }) {
+export default function Forests3D({ doc, net, glass }: { doc: CityDoc; net: Network3D; glass?: boolean }) {
   const sets = useMemo(() => {
     const forest = buildTrees(doc, net)
     const trunks = [...forest.trunks]
@@ -209,9 +209,9 @@ export default function Forests3D({ doc, net }: { doc: CityDoc; net: Network3D }
   const trunk = useMemo(() => new THREE.CylinderGeometry(1, 1, 1, 5).translate(0, 0.5, 0), [])
   return (
     <group>
-      <Boxes items={sets.trunks} color="#6b5138" geo={trunk} roughness={1} xray />
-      <Boxes items={sets.pines} tints={sets.pineTints} color="#ffffff" geo={pine} roughness={0.95} xray />
-      <Boxes items={sets.crowns} tints={sets.crownTints} color="#ffffff" geo={crown} roughness={0.95} xray />
+      <Boxes items={sets.trunks} color="#6b5138" geo={trunk} roughness={1} xray="ghost" glass={glass} />
+      <Boxes items={sets.pines} tints={sets.pineTints} color="#ffffff" geo={pine} roughness={0.95} xray="ghost" glass={glass} />
+      <Boxes items={sets.crowns} tints={sets.crownTints} color="#ffffff" geo={crown} roughness={0.95} xray="ghost" glass={glass} />
     </group>
   )
 }

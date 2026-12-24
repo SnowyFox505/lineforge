@@ -5,7 +5,12 @@ import { useEditor } from '../store/editorStore'
 import { useTheme } from '../ui/theme'
 import { cameraFor, followState } from './follow'
 import type { CameraRig } from './follow'
+import { night } from './night'
 import { xray } from './xray'
+
+/** Radius of the ground opened round a train in a tunnel, and of the window in front of a train (world units) */
+const PIT = 8
+const WINDOW = 0.8
 
 type Controls = {
   enabled: boolean
@@ -26,7 +31,8 @@ const FREE_MAX_DISTANCE = 45
 /**
  * Camera that flies to the followed train and stays with it (chase, side or cockpit view, or free: you turn the view yourself).
  * Dragging in one of the fixed views switches to the free view, starting from where the camera is.
- * Underground the x-ray bubble opens around the train: the ground above it dissolves, so you still see it.
+ * Whatever stands between the camera and the train is cut open, and underground the ground opens round it (see xray.ts).
+ * The cockpit view needs neither: it drives through the real tunnel.
  */
 export default function FollowCam() {
   const camera = useThree((s) => s.camera)
@@ -74,22 +80,38 @@ export default function FollowCam() {
     }
   }, [gl])
 
+  // the materials are shared with other scenes: nothing stays cut open when this one goes
+  useEffect(
+    () => () => {
+      xray.window.value = xray.near.value = xray.pitR.value = xray.open.value = xray.tunnel.value = 0
+    },
+    [],
+  )
+
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.1)
     const st = useEditor.getState()
     const active = !!st.followId
 
-    // the x-ray bubble grows when the train goes below ground or into a station (roofs, halls) and closes when it is out again
-    const bubble = active && (followState.underground || followState.inStation) ? 1 : 0
-    xray.strength.value += (bubble - xray.strength.value) * (1 - Math.exp(-dt * 3.2))
-    if (xray.strength.value < 0.002 && bubble === 0) xray.strength.value = 0
-    xray.focus.value.copy(followState.pos)
-    xray.lift.value += ((followState.underground ? 0 : 0.55) - xray.lift.value) * (1 - Math.exp(-dt * 6))
-    xray.radius.value = st.followMode === 'cockpit' ? 8 : 10.5
+    // the window in front of the train and the opened ground grow and close like an iris
+    const outside = active && st.followMode !== 'cockpit'
+    const grow = (u: { value: number }, goal: number, speed: number) => {
+      u.value += (goal - u.value) * (1 - Math.exp(-dt * speed))
+      if (Math.abs(goal - u.value) < 0.01) u.value = goal
+    }
+    grow(xray.window, outside ? WINDOW : 0, 5)
+    grow(xray.pitR, outside && followState.underground ? PIT : 0, 3.2)
+    xray.head.value.copy(followState.pos)
+    xray.tail.value.copy(followState.tail)
+    xray.near.value = xray.window.value * Math.min(1.7, camera.position.distanceTo(followState.pos) * 0.3)
+    xray.pit.value.addVectors(followState.pos, followState.tail).multiplyScalar(0.5)
+    xray.open.value = Math.max(xray.see.value, Math.min(1, xray.pitR.value / 3))
+    xray.tunnel.value = active && st.followMode === 'cockpit' && followState.underground ? 1 : 0
+    xray.lamp.value = 0.3 + night.value * 0.5
 
     if (!controls) return
     // inside a train the camera is close to things: a nearer clipping plane; otherwise keep it far for depth precision
-    const near = active ? 0.08 : 1
+    const near = active ? (st.followMode === 'cockpit' && followState.underground ? 0.03 : 0.08) : 1
     const cam = camera as THREE.PerspectiveCamera
     if (cam.near !== near) {
       cam.near = near
@@ -112,8 +134,8 @@ export default function FollowCam() {
         // stay with the train, look wherever you like: the target follows the train and takes the camera along
         controls.maxDistance = FREE_MAX_DISTANCE
         controls.minDistance = 0.3
-        // above ground the camera stays above the rails; underground it may go anywhere (the ground dissolves)
-        controls.maxPolarAngle = followState.underground ? Math.PI : Math.PI / 2 - 0.03
+        // the camera stays above the rails, also in the opened ground
+        controls.maxPolarAngle = Math.PI / 2 - 0.03
         goal.current.copy(followState.pos)
         goal.current.y += 0.35
         before.current.copy(controls.target)

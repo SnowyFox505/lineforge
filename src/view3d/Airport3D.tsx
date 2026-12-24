@@ -1,11 +1,12 @@
 import { useFrame } from '@react-three/fiber'
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { airportBoxes, airportLayout } from '../model/airport'
 import type { AirportLayout, Rect } from '../model/airport'
 import type { CityDoc } from '../model/types'
 import type { Network3D } from './network3d'
 import { Boxes, matrixAt } from './Tracks3D'
+import { joinXray } from './xray'
 
 const ASPHALT = '#252a31'
 const TAXI = '#656d78'
@@ -283,8 +284,10 @@ export default function Airports3D({ doc, net }: { doc: CityDoc; net: Network3D 
       }),
     [doc.zoneGrid, doc.zones, doc.size], // eslint-disable-line react-hooks/exhaustive-deps
   )
+  const root = useRef<THREE.Group>(null)
+  useEffect(() => joinXray(root.current))
   return (
-    <group>
+    <group ref={root}>
       {items.map(({ id, l, x, z }) => (
         <group key={id} position={[x, 0, z]} rotation={[0, l.horiz ? 0 : -Math.PI / 2, 0]}>
           <Airport l={l} base={net.groundAt(x, z)} />

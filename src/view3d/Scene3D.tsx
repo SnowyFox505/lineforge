@@ -1,7 +1,7 @@
-import { Canvas, useThree } from '@react-three/fiber'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { AnimatePresence } from 'motion/react'
 import { OrbitControls, AdaptiveDpr } from '@react-three/drei'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import ShrinkOverlay from './ShrinkOverlay'
 import { loadView, saveCamView } from '../ui/viewMemory'
 import * as THREE from 'three'
@@ -11,7 +11,7 @@ import { makeSampler } from '../model/terrainField'
 import type { CityDoc } from '../model/types'
 import { useEditor } from '../store/editorStore'
 import Icon from '../ui/Icon'
-import { lookOf } from '../model/profiles'
+import { lookOf, UG_LIFT } from '../model/profiles'
 import Airports3D from './Airport3D'
 import Buildings3D from './Buildings3D'
 import Forests3D from './Forests3D'
@@ -33,6 +33,8 @@ import FollowHud from './FollowHud'
 import { followState } from './follow'
 import TouchRig, { TOUCHES } from './TouchRig'
 import KeyMove from './KeyMove'
+import { LineGlow, Pit } from './SeeThrough'
+import { xray, xrayMaterial } from './xray'
 import Trains3D from './Trains3D'
 
 const c = (hex: string) => new THREE.Color(hex)
@@ -111,7 +113,18 @@ function buildTerrain(doc: CityDoc, field: Float32Array, carve: (x: number, z: n
   skirt.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3))
   skirt.setIndex(si)
   skirt.computeVertexNormals()
-  return { geo, skirt }
+  /** height of the ground anywhere on the map (between the points of the mesh) */
+  const heightAt = (x: number, z: number) => {
+    const u = Math.min(m - 0.001, Math.max(0, (x + size / 2) * r))
+    const v = Math.min(m - 0.001, Math.max(0, (z + size / 2) * r))
+    const i = Math.floor(u)
+    const j = Math.floor(v)
+    const a = j * n + i
+    const f = u - i
+    const g = v - j
+    return (heights[a] * (1 - f) + heights[a + 1] * f) * (1 - g) + (heights[a + n] * (1 - f) + heights[a + n + 1] * f) * g
+  }
+  return { geo, skirt, heightAt }
 }
 
 /** Water surface only where there is water (a plane over the whole map would flood lowered tracks). */
@@ -119,6 +132,7 @@ function buildWater(size: number, field: Float32Array) {
   const n = size + 1
   const pos: number[] = []
   const idx: number[] = []
+  const water: number[] = []
   const half = size / 2
   let v = 0
   for (let y = 0; y < size; y++) {
@@ -126,12 +140,14 @@ function buildWater(size: number, field: Float32Array) {
       const m = Math.max(field[y * n + x], field[y * n + x + 1], field[(y + 1) * n + x], field[(y + 1) * n + x + 1])
       if (m < 0.3) continue
       pos.push(x - half, WATER_Y, y - half, x + 1 - half, WATER_Y, y - half, x - half, WATER_Y, y + 1 - half, x + 1 - half, WATER_Y, y + 1 - half)
+      water.push(field[y * n + x], field[y * n + x + 1], field[(y + 1) * n + x], field[(y + 1) * n + x + 1])
       idx.push(v, v + 2, v + 1, v + 1, v + 2, v + 3)
       v += 4
     }
   }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute('aWater', new THREE.Float32BufferAttribute(water, 1))
   g.setIndex(idx)
   g.computeVertexNormals()
   return g
@@ -156,24 +172,27 @@ function Terrain({ doc, net, see }: { doc: CityDoc; net: Network3D; see: boolean
     },
     [mountains, net],
   )
-  const { geo, skirt } = useMemo(() => buildTerrain(doc, net.field, net.carve, rise), [doc.size, net.field, net.carve, rise]) // eslint-disable-line react-hooks/exhaustive-deps
+  const { geo, skirt, heightAt } = useMemo(() => buildTerrain(doc, net.field, net.carve, rise), [doc.size, net.field, net.carve, rise]) // eslint-disable-line react-hooks/exhaustive-deps
   const tex = useMemo(() => buildTexture(doc), [doc.terrain, doc.zoneGrid, doc.zones, doc.size]) // eslint-disable-line react-hooks/exhaustive-deps
   // a big picture: give its memory back when the ground is painted anew
   useEffect(() => () => tex.dispose(), [tex])
   const water = useMemo(() => buildWater(doc.size, net.field), [doc.size, net.field])
+  // the opened ground reaches down to the deepest tunnel
+  const floorY = useMemo(() => LAND_Y - 0.05 + Math.min(UG_LIFT, ...net.lines.map((l) => l.cy.reduce((a, b) => Math.min(a, b), 0))), [net])
   return (
     <group userData={{ noShadow: true }}>
       <mesh geometry={geo} receiveShadow>
-        <meshStandardMaterial key={see ? 'see' : 'solid'} map={tex} color={see ? '#46505e' : '#ffffff'} roughness={0.95} metalness={0} transparent={see} opacity={see ? 0.3 : 1} depthWrite={!see} {...landMaterial} />
+        <meshStandardMaterial key={see ? 'see' : 'solid'} map={tex} color="#ffffff" roughness={0.95} metalness={0} transparent={see} depthWrite={!see} {...landMaterial} />
       </mesh>
       <mesh geometry={skirt}>
-        <meshStandardMaterial key={see ? 'see' : 'solid'} vertexColors roughness={1} side={THREE.DoubleSide} transparent={see} opacity={see ? 0.3 : 1} />
+        <meshStandardMaterial key={see ? 'see' : 'solid'} vertexColors roughness={1} side={THREE.DoubleSide} transparent={see} depthWrite={!see} {...xrayMaterial('ghost')} />
       </mesh>
       {/* the underside: without it the x-ray view of a tunnel would look through the map into the sky */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, BASE_Y, 0]}>
         <planeGeometry args={[doc.size, doc.size]} />
-        <meshStandardMaterial color="#3b3229" roughness={1} />
+        <meshStandardMaterial color="#3b3229" roughness={1} {...xrayMaterial('ghost')} />
       </mesh>
+      <Pit heightAt={heightAt} floorY={floorY} />
       {/* water surface */}
       <mesh geometry={water} receiveShadow>
         <meshStandardMaterial color="#2f8fae" transparent opacity={0.72} roughness={0.16} metalness={0} depthWrite={false} {...waterMaterial} />
@@ -309,6 +328,26 @@ function DevCam() {
   return null
 }
 
+/** Fades the underground view in and out; `glass` stays true until everything is solid again. */
+function SeeFade({ see, setGlass }: { see: boolean; setGlass: (v: boolean) => void }) {
+  const was = useRef(false)
+  const at = useRef(0)
+  useEffect(
+    () => () => {
+      xray.see.value = 0
+    },
+    [],
+  )
+  useFrame((_, dt) => {
+    const step = Math.min(dt, 0.1) / 0.9
+    const t = (at.current = Math.min(1, Math.max(0, at.current + (see ? step : -step))))
+    xray.see.value = t * t * (3 - 2 * t)
+    const glass = see || t > 0
+    if (glass !== was.current) setGlass((was.current = glass))
+  })
+  return null
+}
+
 export default function Scene3D() {
   const doc = useEditor((s) => s.doc)
   const editId = useEditor((s) => s.editStationId)
@@ -317,6 +356,7 @@ export default function Scene3D() {
   if (import.meta.env.DEV) (window as unknown as { __net: unknown }).__net = net
   const [auto, setAuto] = useState(false)
   const [see, setSee] = useState(false)
+  const [glass, setGlass] = useState(false)
   // speed and pause belong to the world (they stay when you switch views)
   const [running, setRunning] = useState(world.running)
   const [speedIdx, setSpeedIdx] = useState(world.speedIdx)
@@ -333,10 +373,12 @@ export default function Scene3D() {
         <AdaptiveDpr />
         {/* sky, sun, moon, stars and light follow the game time */}
         <DayNight size={doc.size} version={net} />
-        <Terrain doc={doc} net={net} see={see} />
-        {!see && <Buildings3D doc={doc} net={net} />}
-        {!see && <Forests3D doc={doc} net={net} />}
-        {!see && <Airports3D doc={doc} net={net} />}
+        <SeeFade see={see} setGlass={setGlass} />
+        <Terrain doc={doc} net={net} see={glass} />
+        <Buildings3D doc={doc} net={net} glass={glass} />
+        <Forests3D doc={doc} net={net} glass={glass} />
+        <Airports3D doc={doc} net={net} />
+        <LineGlow net={net} />
         <LegPicker net={net} see={see} />
         <Tracks3D net={net} />
         <Stations net={net} />

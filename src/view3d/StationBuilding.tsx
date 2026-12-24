@@ -11,7 +11,7 @@ import StationShell from './StationShell'
 import { TAPER } from './network3d'
 import { smooth01 } from './curves'
 import Bend from './Bend'
-import { xrayCompile } from './xray'
+import { joinXray } from './xray'
 
 export const PF_TOP = RAIL_Y + 0.1
 
@@ -417,26 +417,35 @@ function TramHalt({ layout }: { layout: StationLayout }) {
 }
 
 /** Concrete box around the platforms of an underground station (seen in the underground view). */
-function UndergroundShell({ layout, lift }: { layout: StationLayout; lift: number }) {
+function UndergroundShell({ layout, lift, editor }: { layout: StationLayout; lift: number; /** in the station editor nothing is cut open: the box is glass */ editor: boolean }) {
   const L = layout.length + 3
   const W = layout.halfWidth * 2 + 1.6
   const y0 = LAND_Y + lift
+  const glass = (opacity: number) => (editor ? { transparent: true, opacity, depthWrite: false } : {})
   return (
     <group>
-      <mesh position={[0, y0 + 1.2, 0]}>
+      <mesh position={[0, y0 + 1.2, 0]} userData={{ xray: 'lid' }}>
         <boxGeometry args={[L, 0.12, W]} />
-        <meshStandardMaterial color="#7d8591" roughness={0.9} transparent opacity={0.22} depthWrite={false} />
+        <meshStandardMaterial color="#7d8591" roughness={0.9} {...glass(0.22)} />
       </mesh>
       {[-1, 1].map((sz) => (
-        <mesh key={sz} position={[0, y0 + 0.55, (sz * W) / 2]}>
-          <boxGeometry args={[L, 1.4, 0.12]} />
-          <meshStandardMaterial color="#8a93a0" roughness={0.9} transparent opacity={0.4} depthWrite={false} />
+        <mesh key={sz} position={[0, y0 + 0.55, (sz * W) / 2]} scale={[1, 1.4, 1]} userData={{ xray: 'wall' }}>
+          <boxGeometry args={[L, 1, 0.12]} />
+          <meshStandardMaterial color="#8a93a0" roughness={0.9} {...glass(0.4)} />
         </mesh>
       ))}
       <mesh position={[0, y0 - 0.12, 0]}>
         <boxGeometry args={[L, 0.1, W]} />
         <meshStandardMaterial color="#5f6772" roughness={0.9} />
       </mesh>
+      {/* seen from the platform the tunnels run off into the dark (from inside a tunnel these walls do not exist) */}
+      {!editor &&
+        [-1, 1].map((s) => (
+          <mesh key={s} position={[(s * L) / 2, y0 + 0.55, 0]} rotation={[0, (-s * Math.PI) / 2, 0]} userData={{ xray: 'lid' }}>
+            <planeGeometry args={[W, 1.4]} />
+            <meshStandardMaterial color="#0b0d11" roughness={1} />
+          </mesh>
+        ))}
     </group>
   )
 }
@@ -576,7 +585,7 @@ function StationBody({
     <group>
       {lift > eps && <Supports layout={layout} lift={lift} groundY={groundY} free={pillarFree} />}
       {lift < -eps && lift > ugCover && <PitWalls layout={layout} lift={lift} />}
-      {lift <= ugCover && <UndergroundShell layout={layout} lift={lift} />}
+      {lift <= ugCover && <UndergroundShell layout={layout} lift={lift} editor={underground} />}
       {lift <= ugCover && uEntrance}
       <group position={[0, lift, 0]}>
       <Boxes items={tracks.ballast} color="#4a4d54" roughness={1} />
@@ -652,23 +661,9 @@ export default function StationBuilding(props: ComponentProps<typeof StationBody
   const root = useRef<THREE.Group>(null)
   // every material of the station joins the x-ray effect, so the follow camera sees the train through roofs and halls
   useEffect(() => {
-    root.current?.traverse((o) => {
-      const mats = (o as THREE.Mesh).material
-      for (const m of Array.isArray(mats) ? mats : mats ? [mats] : []) {
-        if (m.userData.xr || !((m as THREE.MeshStandardMaterial).isMeshStandardMaterial)) continue
-        m.userData.xr = true
-        // keep what is already hooked into the material (the bend of a curved station): the roofs and halls are plain
-        // materials, and replacing their hook left them straight above the curved platforms
-        const before = m.onBeforeCompile
-        const key = m.customProgramCacheKey?.bind(m)
-        m.onBeforeCompile = (shader, renderer) => {
-          before?.call(m, shader, renderer)
-          xrayCompile(shader)
-        }
-        m.customProgramCacheKey = () => `${key ? key() : ''}|lf-xray`
-        m.needsUpdate = true
-      }
-    })
+    // in the underground view the roofs sink onto their own platforms, however high those lie
+    const lift = props.lift ?? 0
+    joinXray(root.current, 'solid', LAND_Y + (lift <= UG_COVER ? 0 : lift))
   })
   const R = props.layout.scale ?? 1
   const big = useMemo(() => (R === 1 ? props.layout : scaleLayout(props.layout, 1 / R)), [props.layout, R])
