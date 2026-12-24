@@ -13,7 +13,7 @@ import { TAPER } from './network3d'
 import { smooth01 } from './curves'
 import Bend from './Bend'
 import { Dips, giveWay } from './giveWay'
-import { joinXray } from './xray'
+import { joinXray, newFold } from './xray'
 
 export const PF_TOP = RAIL_Y + 0.1
 
@@ -600,8 +600,6 @@ function StationBody({
       <Boxes items={furn.wood} color="#7a5a3c" roughness={0.9} />
       <Boxes items={furn.backs} color="#6a4d33" roughness={0.9} />
       <Boxes items={furn.boards} color="#2e6cd6" roughness={0.6} emissive={0.15} />
-      {/* what hides a train from above folds away when one is followed through the station */}
-      <group userData={{ xray: 'roof' }}>
       {halt && <TramHalt layout={layout} />}
       {details && (
         <>
@@ -618,6 +616,8 @@ function StationBody({
           <Boxes items={details.lights} color="#fff7d6" roughness={0.5} emissive={0.9} />
         </>
       )}
+      {/* the covering opens above a train that is followed through the station, the ribs stay */}
+      <group userData={{ xray: 'roof' }}>
       {entrance && !halt && <Entrance layout={layout} big={entrance === 'big'} annex={annex} />}
 
       {shell && lift > ugCover && <StationShell look={shell} layout={layout} annex={annex} />}
@@ -658,9 +658,8 @@ function StationBody({
   return curve ? <Bend k={curve}>{body}</Bend> : body
 }
 
-/** Highest roof of a station above its platforms, and what stays of the walls when it folds away (world units) */
+/** Highest roof of a station above its platforms (world units) */
 const ROOF_TOP = 1
-const ROOF_LEFT = 0.19
 /** Ground plan of the station building (half sizes, world units) */
 const ANNEX = { hl: 0.65, hw: 0.15 }
 
@@ -670,7 +669,7 @@ const ANNEX = { hl: 0.65, hw: 0.15 }
  */
 export default function StationBuilding(props: ComponentProps<typeof StationBody>) {
   const root = useRef<THREE.Group>(null)
-  const fold = useMemo(() => ({ value: new THREE.Vector2(1e6, 0) }), [])
+  const fold = useMemo(newFold, [])
   const dips = useMemo(() => {
     const foot = LAND_Y + (props.lift ?? 0)
     // placed in the world when the first train is followed
@@ -679,7 +678,8 @@ export default function StationBuilding(props: ComponentProps<typeof StationBody
   useFrame((_, dt) => {
     const g = root.current
     if (!g) return
-    if (giveWay.sight) {
+    const sight = giveWay.sight
+    if (sight) {
       const e = g.matrixWorld.elements
       const l = Math.hypot(e[0], e[2]) || 1
       const at = { ax: e[0] / l, az: e[2] / l }
@@ -687,16 +687,22 @@ export default function StationBuilding(props: ComponentProps<typeof StationBody
       // the station building stands beside the platforms
       const side = (props.annex ?? -1) * (props.layout.halfWidth + 1.1 * (props.layout.scale ?? 1))
       Object.assign(dips.things[1], at, { x: e[12] - at.az * side, z: e[14] + at.ax * side })
+      fold.axis.value.set(e[12], e[14], at.ax, at.az)
+      // the opening travels with the train
+      const along = (p: { x: number; z: number }) => (p.x - e[12]) * at.ax + (p.z - e[14]) * at.az
+      const a = along(sight.head)
+      const b = along(sight.tail)
+      fold.louvre.value.x = Math.min(a, b) - 0.1
+      fold.louvre.value.y = Math.max(a, b) + 0.1
     }
-    dips.step(Math.min(dt, 0.1), giveWay.sight, giveWay.soon)
+    dips.step(Math.min(dt, 0.1), sight, giveWay.soon)
     if (!dips.changed.length) return
-    const { base, top } = dips.things[0]
-    const v = dips.value[0]
-    fold.value.set(v === 0 ? 1e6 : top + (base + ROOF_LEFT - top) * v, dips.value[1])
-    // what is gone throws no shadow on the platforms
+    fold.louvre.value.z = dips.value[0]
+    fold.louvre.value.w = dips.value[1]
+    // a building that is gone throws no shadow
     g.traverse((o) => {
-      if (o.userData.xray !== 'roof' && o.userData.xray !== 'annex') return
-      const gone = dips.value[o.userData.xray === 'roof' ? 0 : 1] > 0.5
+      if (o.userData.xray !== 'annex') return
+      const gone = dips.value[1] > 0.5
       if (!!o.userData.noShadow === gone) return
       o.userData.noShadow = gone
       o.traverse((m) => (m.castShadow = !gone))

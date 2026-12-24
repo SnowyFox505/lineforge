@@ -26,11 +26,15 @@ export const xray = {
  * its colours there · `ground` land and water (only the pit) · `rail` tracks and bridges (never cut: they show where a line
  * crosses above) · `lid` tunnel ceilings (gone when open) · `wall` tunnel walls (cut low when open) ·
  * `car` trains (never cut, only lit by the tunnel lamps) · `end` the dark ends of an underground station (a lid that opens in front of the camera) ·
- * `roof` roofs and walls of a station (as solid; cut away above the height `fold.x`) · `annex` the station building (as solid; pressed flat
- * by `fold.y`)
+ * `roof` roofs and walls of a station (as solid; its covering opens like louvres above the followed train, the ribs stay) · `annex` the
+ * station building (as solid; pressed flat while it hides the train)
  */
 export type XrayKind = 'solid' | 'ghost' | 'ground' | 'rail' | 'lid' | 'wall' | 'car' | 'end' | 'roof' | 'annex'
 const KINDS: XrayKind[] = ['solid', 'ghost', 'ground', 'rail', 'lid', 'wall', 'car', 'end', 'roof', 'annex']
+
+/** Distance of the ribs of an open station roof, and how much of its walls always stays closed (world units) */
+const RIB_GAP = 0.27
+const ROOF_WALL = 0.17
 
 const VERTEX = /* glsl */ `
 #define LF_XR
@@ -39,21 +43,28 @@ varying float vXrLocal;
 uniform float uXrSee;
 uniform float uXrBase;
 uniform float uXrOpen;
-uniform vec2 uXrFold;
+uniform vec4 uXrLouvre;
 `
 
 const FRAGMENT = /* glsl */ `
 varying vec3 vXrWorld;
 varying float vXrLocal;
 uniform vec3 uXrPit;
-uniform vec2 uXrFold;
-uniform float uXrPitR, uXrOpen, uXrSee, uXrLamp, uXrTunnel;
+uniform vec4 uXrAxis, uXrLouvre;
+uniform float uXrBase, uXrPitR, uXrOpen, uXrSee, uXrLamp, uXrTunnel;
 bool xrCut(vec3 w) {
 #if XR_KIND == 8
-  if (w.y > uXrFold.x) return true;
+  if (uXrLouvre.z > 0.0 && w.y > uXrBase + ${ROOF_WALL.toFixed(2)}) {
+    // fields across the tracks, fixed to the building; those above the train are open, towards both ends they close
+    float u = dot(w.xz - uXrAxis.xy, uXrAxis.zw) / ${RIB_GAP.toFixed(2)};
+    float mid = (floor(u) + 0.5) * ${RIB_GAP.toFixed(2)};
+    float out_ = max(max(uXrLouvre.x - mid, mid - uXrLouvre.y), 0.0);
+    float gap = uXrLouvre.z * (1.0 - smoothstep(0.0, 0.7, out_)) * 0.9;
+    if (abs(fract(u) - 0.5) < 0.5 * gap) return true;
+  }
 #endif
 #if XR_KIND == 9
-  if (uXrFold.y > 0.99) return true;
+  if (uXrLouvre.w > 0.99) return true;
 #endif
 #if XR_KIND != 3 && XR_KIND != 6
   if (uXrPitR > 0.001 && length(w.xz - uXrPit.xz) < uXrPitR) {
@@ -91,7 +102,15 @@ const MAIN = /* glsl */ `
 }
 #include <opaque_fragment>`
 
-const STANDS = { value: new THREE.Vector2(1e6, 0) }
+/** How a station makes way for the followed train */
+export interface Fold {
+  /** middle and direction of the platforms (x, z, ax, az) */
+  axis: { value: THREE.Vector4 }
+  /** the roof is open from .x to .y along the axis, by .z (0..1); .w presses the station building flat */
+  louvre: { value: THREE.Vector4 }
+}
+export const newFold = (): Fold => ({ axis: { value: new THREE.Vector4(0, 0, 1, 0) }, louvre: { value: new THREE.Vector4() } })
+const STANDS = newFold()
 
 /** onBeforeCompile for the standard and basic materials of three.js. Works for instanced, bent (`Bend`) and plain meshes. `base`: what sinks stops here */
 export function xrayCompile(shader: THREE.WebGLProgramParametersWithUniforms, kind: XrayKind = 'solid', base = LAND_Y, fold = STANDS) {
@@ -103,7 +122,8 @@ export function xrayCompile(shader: THREE.WebGLProgramParametersWithUniforms, ki
     uXrLamp: xray.lamp,
     uXrTunnel: xray.tunnel,
     uXrBase: { value: base },
-    uXrFold: fold,
+    uXrAxis: fold.axis,
+    uXrLouvre: fold.louvre,
   })
   const n = KINDS.indexOf(kind)
   shader.vertexShader =
@@ -124,7 +144,7 @@ export function xrayCompile(shader: THREE.WebGLProgramParametersWithUniforms, ki
         n <= 2 || kind === 'roof' || kind === 'annex'
           ? `{
       // the city sinks to a relief a few centimetres high
-      float xrDown = max(vXrWorld.y - uXrBase, 0.0) * -${kind === 'annex' ? 'max(uXrSee * 0.93, uXrFold.y)' : 'uXrSee * 0.93'};
+      float xrDown = max(vXrWorld.y - uXrBase, 0.0) * -${kind === 'annex' ? 'max(uXrSee * 0.93, uXrLouvre.w)' : 'uXrSee * 0.93'};
       mvPosition.xyz += viewMatrix[1].xyz * xrDown;
       gl_Position = projectionMatrix * mvPosition;
     }

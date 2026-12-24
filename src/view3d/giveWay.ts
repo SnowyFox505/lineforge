@@ -1,6 +1,6 @@
 /**
  * Making way for the followed train (pure, no three.js): a house, a tree or a landmark that hides the train sinks into the ground as
- * a whole and comes back when the train has passed; a station folds its roof away. Nothing gets a hole.
+ * a whole and comes back when the train has passed; the roof of a station opens like louvres above the train.
  */
 
 /** Something that can stand in the way: its ground plan (a turned rectangle) and how high it reaches (world units) */

@@ -40,8 +40,8 @@ export const RELEASES: Release[] = [
       },
       {
         title: 'Freie Sicht auf deinen Zug',
-        what: 'Steht ein Haus, ein Baum oder ein Bahnhofsdach zwischen dir und dem Zug, öffnet sich dort ein sauberes Fenster. Unter der Erde öffnet sich der Boden wie eine Baugrube mit Erdschichten, und der Tunnel liegt offen vor dir.',
-        how: 'Einen Zug antippen und mitfahren, das Fenster öffnet und schließt sich von selbst.',
+        what: 'Häuser und Bäume, die deinen Zug verdecken, versinken weich im Boden und kommen danach wieder hoch. Bahnhofsdächer bleiben stehen, nur über deinem Zug öffnen sich die Felder zwischen den Streben und wandern mit. Unter der Erde öffnet sich der Boden wie eine Baugrube mit Erdschichten, und der Tunnel liegt offen vor dir.',
+        how: 'Einen Zug antippen und mitfahren, alles andere geht von selbst. Ohne Verfolgung bleibt jedes Dach zu.',
         benefit: 'Du verlierst deinen Zug nicht mehr aus den Augen, auch in Kurven und in der Bahnhofshalle.',
       },
       {
