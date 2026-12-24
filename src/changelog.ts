@@ -34,9 +34,15 @@ export const RELEASES: Release[] = [
     changes: [
       {
         title: 'Neue Fahrzeug-Halle',
-        what: 'Jeder Zug fährt aus dem Dunkel auf eine Bühne mit spiegelndem Boden, hinter ihm steht sein Name in großen Buchstaben. Das nächste Fahrzeug schiebt nach, wenn du weiterblätterst.',
+        what: 'Jeder Zug fährt aus dem Dunkel auf eine Bühne mit nassem, spiegelndem Boden und zündet dabei seinen Namen in großer Neonschrift an. Das nächste Fahrzeug schiebt nach, wenn du weiterblätterst.',
         how: 'Unter „Meine Städte“ oben auf „Fahrzeuge“ tippen. Mit den Pfeilen oder den kleinen Bildern wechselst du, mit dem Finger drehst du, mit zwei Fingern zoomst du.',
         benefit: 'Alle Züge, U-Bahnen und Trams passen ins Bild und lassen sich in Ruhe ansehen.',
+      },
+      {
+        title: 'Losfahren',
+        what: 'Der Zug fährt los, und Lichtbögen rauschen über ihn hinweg. Ein ICE ist dabei deutlich schneller als eine Tram.',
+        how: 'Auf den Knopf mit dem Zug tippen, noch einmal tippen hält ihn an.',
+        benefit: 'Du siehst das Fahrzeug in voller Fahrt aus jedem Blickwinkel.',
       },
       {
         title: 'Blickwinkel, Licht, Farben und Vorführung',

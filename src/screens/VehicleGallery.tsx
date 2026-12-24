@@ -18,23 +18,24 @@ const VIEWS: { id: ShowView; label: string }[] = [
   { id: 'heck', label: 'Heck' },
 ]
 /** The tour: how long every view of a vehicle is shown (ms) */
-const TOUR: [ShowView, number][] = [
-  ['ganz', 4200],
-  ['front', 3400],
-  ['seite', 4200],
+const TOUR: [view: ShowView, ms: number, ride: boolean][] = [
+  ['ganz', 4000, false],
+  ['front', 3400, true],
+  ['seite', 5200, true],
 ]
 
 const TOP = Math.max(...FLEET.map((v) => v.speed))
 
 /** Showroom for the vehicle models: every train drives onto the stage, can be looked at from all sides and painted. */
 export default function VehicleGallery({ onClose }: { onClose: () => void }) {
-  // the address can pick what to show: #fahrzeuge?k=sbahn&m=481&view=ganz|front|seite|heck&c=ff8a00&show=1 (handy for screenshots)
+  // the address can pick what to show: #fahrzeuge?k=sbahn&m=481&view=ganz|front|seite|heck&c=ff8a00&show=1&ride=1 (handy for screenshots)
   const [q] = useState(() => new URLSearchParams(location.hash.split('?')[1] ?? ''))
   const [at, setAt] = useState(() => Math.max(0, FLEET.findIndex((v) => (!q.get('k') || v.kind === q.get('k')) && (!q.get('m') || v.model === q.get('m')))))
   const [colour, setColour] = useState<string | null>(q.get('c') ? `#${q.get('c')}` : null)
   const [view, setView] = useState<ShowView>(VIEWS.find((v) => v.id === q.get('view'))?.id ?? 'ganz')
   const [shot, setShot] = useState(0)
   const [tour, setTour] = useState<number | null>(q.get('show') ? 0 : null)
+  const [ride, setRide] = useState(!!q.get('ride'))
   const scheme = useTheme((s) => s.scheme)
   const accent = useTheme((s) => s.accent)
   const [dark, setDark] = useState(scheme === 'dark')
@@ -57,8 +58,9 @@ export default function VehicleGallery({ onClose }: { onClose: () => void }) {
   // the tour walks through the views of a vehicle, then calls the next one
   useEffect(() => {
     if (tour === null) return
-    const [v, ms] = TOUR[tour]
+    const [v, ms, moving] = TOUR[tour]
     setView(v)
+    setRide(moving)
     const t = window.setTimeout(() => {
       if (tour === TOUR.length - 1) go(at + 1)
       setTour((tour + 1) % TOUR.length)
@@ -67,6 +69,7 @@ export default function VehicleGallery({ onClose }: { onClose: () => void }) {
   }, [tour, at, go])
   const endTour = () => {
     setTour(null)
+    setRide(false)
     look('ganz')
   }
 
@@ -110,7 +113,7 @@ export default function VehicleGallery({ onClose }: { onClose: () => void }) {
   const round = 'glass grid h-11 w-11 shrink-0 place-items-center rounded-full transition-transform active:scale-90'
   return (
     <div ref={root} className="absolute inset-0 select-none overflow-hidden">
-      <Showroom3D spec={spec} paint={colour ?? spec.livery} accent={accent} view={view} shot={shot} dark={dark} insets={insets} still={still} />
+      <Showroom3D spec={spec} paint={colour ?? spec.livery} accent={accent} view={view} shot={shot} dark={dark} ride={ride && !still} insets={insets} still={still} />
 
       {!touring && (
         <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 px-4 pt-[calc(14px+var(--safe-top))] [&>*]:pointer-events-auto">
@@ -153,12 +156,17 @@ export default function VehicleGallery({ onClose }: { onClose: () => void }) {
               <div className="flex items-center justify-between gap-2">
                 <div className="glass flex rounded-full p-1" role="group" aria-label="Blickwinkel">
                   {VIEWS.map((v) => (
-                    <button key={v.id} onClick={() => look(v.id)} aria-pressed={view === v.id} className={`relative rounded-full px-3.5 py-2 text-[13px] font-semibold transition-colors ${view === v.id ? 'text-accent-ink' : 'text-white/70'}`}>
+                    <button key={v.id} onClick={() => look(v.id)} aria-pressed={view === v.id} className={`relative rounded-full px-3 py-2 text-[13px] font-semibold transition-colors ${view === v.id ? 'text-accent-ink' : 'text-white/70'}`}>
                       {view === v.id && <motion.span layoutId="galView" className="btn-primary absolute inset-0 rounded-full" transition={spring} />}
                       <span className="relative">{v.label}</span>
                     </button>
                   ))}
                 </div>
+                {!still && (
+                  <button onClick={() => setRide((r) => !r)} aria-pressed={ride} aria-label={ride ? 'Anhalten' : 'Losfahren'} title={ride ? 'Anhalten' : 'Losfahren'} className={`${ride ? 'btn-primary grid h-11 w-11 shrink-0 place-items-center rounded-full text-accent-ink active:scale-90' : round} ml-auto`}>
+                    <Icon name={ride ? 'pause' : 'train'} size={20} />
+                  </button>
+                )}
                 <button onClick={() => setTour(0)} aria-label="Vorführung starten" title="Vorführung starten" className={round}>
                   <Icon name="play" size={19} />
                 </button>

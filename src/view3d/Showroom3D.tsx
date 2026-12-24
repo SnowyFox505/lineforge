@@ -1,6 +1,6 @@
 import { Environment, Lightformer, OrbitControls } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ComponentRef, RefObject } from 'react'
 import * as THREE from 'three'
 import { OPERATORS } from '../model/constants'
@@ -9,6 +9,7 @@ import type { VehicleSpec } from '../model/vehicles'
 import { LAND_Y, RAIL_Y } from './heights'
 import { night, poolTexture, trainSpill } from './night'
 import { fitDistance, vehicleTitle } from './showroom'
+import { ARCH_H, ARCH_STEP, archGeo, archGlowGeo, ARCHES, beamGeo, beamMat, LETTERS_BASE, LETTERS_H, LETTERS_W, makeFloor, makeLetters, SLEEPER_STEP, sleeperGeo, writeLetters } from './showroomFx'
 import { BODY_Y, frontMetrics, TrainStatic } from './vehicles3d'
 
 export type ShowView = 'ganz' | 'front' | 'seite' | 'heck'
@@ -27,6 +28,8 @@ interface Props {
   /** goes up when the player asks for the view again (the camera flies back to it) */
   shot: number
   dark: boolean
+  /** the train is under way: light arches rush past, as fast as this vehicle is in the game */
+  ride: boolean
   insets: RefObject<Insets>
   /** no travelling trains, no camera flights */
   still: boolean
@@ -40,6 +43,8 @@ const RUN_TIME = 2.3
 const FLIGHT = 1.5
 const DAY = { bg: new THREE.Color('#dce1e8'), floor: new THREE.Color('#ccd3dc') }
 const NIGHT = { bg: new THREE.Color('#070b12'), floor: new THREE.Color('#0a0f18') }
+
+const white = new THREE.Color('#fff')
 
 const ease = (t: number) => t * t * (3 - 2 * t)
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
@@ -59,7 +64,7 @@ interface Motion {
 }
 
 const glowMat = new THREE.SpriteMaterial({ map: poolTexture(), color: '#fff0cf', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false, opacity: 0 })
-const beamMat = new THREE.MeshBasicMaterial({ map: poolTexture(), color: '#ffe9c0', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false, opacity: 0, toneMapped: false })
+const poolMat = new THREE.MeshBasicMaterial({ map: poolTexture(), color: '#ffe9c0', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false, opacity: 0, toneMapped: false })
 const shadowMat = new THREE.MeshBasicMaterial({ color: '#000', alphaMap: poolTexture(), depthWrite: false, transparent: true, opacity: 0.5 })
 const plane = new THREE.PlaneGeometry(1, 1)
 
@@ -74,7 +79,10 @@ function ShowTrain({ spec, paint, mirror }: { spec: VehicleSpec; paint: string; 
           {[-1, 1].map((s) => (
             <sprite key={s} material={glowMat} position={[len / 2 + 0.03, BODY_Y + spec.height * 0.16, s * lampZ]} scale={0.34} renderOrder={5} />
           ))}
-          <mesh geometry={plane} material={beamMat} position={[len / 2 + 1.5, FLOOR + 0.004, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[3.6, 1.5, 1]} renderOrder={4} />
+          {[-1, 1].map((s) => (
+            <mesh key={`b${s}`} geometry={beamGeo} material={beamMat} position={[len / 2 + 0.02, BODY_Y + spec.height * 0.16, s * lampZ]} rotation={[0, 0, -0.035]} renderOrder={6} />
+          ))}
+          <mesh geometry={plane} material={poolMat} position={[len / 2 + 1.5, FLOOR + 0.004, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[3.6, 1.5, 1]} renderOrder={4} />
           <mesh geometry={plane} material={shadowMat} position={[0, FLOOR + 0.003, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[len * 1.12, spec.width * 3.2, 1]} renderOrder={2} />
         </>
       )}
@@ -82,7 +90,31 @@ function ShowTrain({ spec, paint, mirror }: { spec: VehicleSpec; paint: string; 
   )
 }
 
-function Track({ accent }: { accent: string }) {
+const SLEEPERS = 240
+const sleeperMat = new THREE.MeshStandardMaterial({ color: '#3d424b', roughness: 0.95 })
+const archGlowMat = new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
+const archMat = new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, opacity: 0, depthWrite: false })
+
+// an arch right in front of the camera would wipe across the picture as a bright bar
+for (const m of [archMat, archGlowMat])
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = 'varying float vFar;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvFar = -mvPosition.z;')
+    s.fragmentShader = 'varying float vFar;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= smoothstep(1.6, 4.2, vFar);')
+  }
+
+/** The same thing again and again along the track */
+function Row({ geometry, material, step, count, y = 0, order = 0 }: { geometry: THREE.BufferGeometry; material: THREE.Material; step: number; count: number; y?: number; order?: number }) {
+  const ref = useRef<THREE.InstancedMesh>(null)
+  useLayoutEffect(() => {
+    const m = new THREE.Matrix4()
+    for (let i = 0; i < count; i++) ref.current!.setMatrixAt(i, m.makeTranslation((i - count / 2) * step, y, 0))
+    ref.current!.instanceMatrix.needsUpdate = true
+  }, [count, step, y])
+  return <instancedMesh ref={ref} args={[geometry, material, count]} renderOrder={order} frustumCulled={false} />
+}
+
+/** `moving` collects the groups that run past during the ride */
+function Track({ accent, moving, mirror }: { accent: string; mirror?: boolean; moving: (kind: 'sleepers' | 'arches', g: THREE.Group | null) => void }) {
   const top = RAIL_Y + 0.012
   return (
     <group>
@@ -90,6 +122,13 @@ function Track({ accent }: { accent: string }) {
         <boxGeometry args={[160, RAIL_Y - FLOOR, 0.5]} />
         <meshStandardMaterial color="#565b64" roughness={0.9} />
       </mesh>
+      <group ref={(g) => moving('sleepers', g)}>
+        <Row geometry={sleeperGeo} material={sleeperMat} step={SLEEPER_STEP} count={SLEEPERS} y={RAIL_Y - 0.008} />
+      </group>
+      <group ref={(g) => moving('arches', g)}>
+        <Row geometry={archGeo} material={archMat} step={ARCH_STEP} count={ARCHES} order={mirror ? -2 : 2} />
+        <Row geometry={archGlowGeo} material={archGlowMat} step={ARCH_STEP} count={ARCHES} order={mirror ? -2 : 2} />
+      </group>
       {[-0.1, 0.1].map((z) => (
         <mesh key={z} position={[0, top, z]}>
           <boxGeometry args={[160, 0.03, 0.026]} />
@@ -106,51 +145,22 @@ function Track({ accent }: { accent: string }) {
   )
 }
 
-/** The name in big letters: a plane that always stands behind the train as the camera sees it. */
-function makeLetters() {
-  const canvas = document.createElement('canvas')
-  canvas.width = 1024
-  canvas.height = 320
-  const map = new THREE.CanvasTexture(canvas)
-  map.anisotropy = 4
-  const mat = new THREE.MeshBasicMaterial({ alphaMap: map, transparent: true, depthWrite: false, fog: false, toneMapped: false, opacity: 0 })
-  return { canvas, map, mat, text: '' }
-}
-
-function writeLetters(l: ReturnType<typeof makeLetters>, word: string) {
-  const text = word.toUpperCase() // capitals stand on the floor, small letters would reach below it
-  const g = l.canvas.getContext('2d')!
-  const { width: w, height: h } = l.canvas
-  const font = (px: number) => `700 ${px}px 'Space Grotesk Variable', system-ui, sans-serif`
-  g.fillStyle = '#000'
-  g.fillRect(0, 0, w, h)
-  g.font = font(400)
-  const px = Math.min(400, (400 * (w - 20)) / g.measureText(text).width)
-  g.font = font(px)
-  g.textAlign = 'center'
-  g.textBaseline = 'alphabetic'
-  g.fillStyle = '#fff'
-  g.fillText(text, w / 2, h - 12)
-  l.text = word
-  l.map.needsUpdate = true
-  // what the letters themselves measure, in shares of the canvas
-  return { w: g.measureText(text).width / w, h: (px * 0.7 + 12) / h }
-}
-
-function Stage({ spec, paint, accent, view, shot, dark, insets, still }: Props & { accent: string }) {
+function Stage({ spec, paint, accent, view, shot, dark, ride, insets, still }: Props & { accent: string }) {
   const { scene, camera, size, gl } = useThree()
   const controls = useRef<ComponentRef<typeof OrbitControls>>(null)
   const nextId = useRef(1)
   const [cast, setCast] = useState<Actor[]>([{ id: 0, spec, paint, leaving: false }])
   const motions = useRef(new Map<number, Motion>())
   const groups = useRef(new Map<string, THREE.Group>())
-  const world = useRef({ lit: dark ? 1 : 0, letters: 0, share: { w: 1, h: 1 }, ins: null as Insets | null, tint: new THREE.Color(paint) })
+  const world = useRef({ lit: dark ? 1 : 0, out: 0, reveal: 0, time: 0, run: 0, way: 0, share: { w: 1, h: 1 }, ins: null as Insets | null, tint: new THREE.Color(paint) })
   const rig = useRef({ auto: true, t: still ? FLIGHT : 0, from: null as null | { az: number; el: number; d: number; target: THREE.Vector3 } })
   const letters = useMemo(() => makeLetters(), [])
   const lettersMesh = useRef<THREE.Mesh>(null)
   const lettersLow = useRef<THREE.Mesh>(null)
   const halo = useRef<THREE.Mesh>(null)
-  const floor = useRef<THREE.MeshBasicMaterial>(null)
+  const floor = useMemo(() => makeFloor(), [])
+  const rows = useRef({ sleepers: new Set<THREE.Group>(), arches: new Set<THREE.Group>() })
+  const lamps = useRef<(THREE.PointLight | null)[]>([])
   const key = useRef<THREE.DirectionalLight>(null)
   const rim = useRef<THREE.DirectionalLight>(null)
   const sky = useRef<THREE.HemisphereLight>(null)
@@ -184,9 +194,10 @@ function Stage({ spec, paint, accent, view, shot, dark, insets, still }: Props &
       letters.map.dispose()
       letters.mat.dispose()
       haloMat.dispose()
+      floor.mat.dispose()
       ;(camera as THREE.PerspectiveCamera).clearViewOffset()
     }
-  }, [scene, camera, letters, haloMat])
+  }, [scene, camera, letters, haloMat, floor])
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05)
@@ -203,10 +214,36 @@ function Stage({ spec, paint, accent, view, shot, dark, insets, still }: Props &
     bg.lerp(w.tint, 0.035)
     const fog = scene.fog as THREE.Fog
     fog.color.copy(bg)
-    if (floor.current) {
-      floor.current.color.lerpColors(DAY.floor, NIGHT.floor, lit)
-      floor.current.opacity = mix(0.86, 0.7, lit)
+    w.time += dt
+    floor.mat.color.lerpColors(DAY.floor, NIGHT.floor, lit)
+    floor.u.uLit.value = lit
+    floor.u.uTime.value = w.time
+    floor.u.uMist.value.copy(bg).lerp(w.tint, 0.3)
+
+    // --- the ride: the world runs past, the train stays in the picture
+    w.run += THREE.MathUtils.clamp((ride ? 1 : 0) - w.run, -dt * 0.55, dt * 0.42)
+    const pace = ease(w.run) * (6 + spec.speed * 1.9)
+    w.way += pace * dt
+    floor.u.uShift.value = w.way
+    for (const g of rows.current.sleepers) g.position.x = -(w.way % SLEEPER_STEP)
+    const rise = ease(Math.min(1, w.run * 2.2))
+    archMat.opacity = rise
+    archGlowMat.opacity = rise * lit * 0.13
+    archGlowMat.color.copy(w.tint)
+    archMat.color.copy(w.tint).lerp(white, mix(0.15, 0.55, lit))
+    for (const g of rows.current.arches) {
+      g.visible = rise > 0.01
+      // they grow out of the floor
+      g.position.set(-(w.way % ARCH_STEP), FLOOR * (1 - rise), 0)
+      g.scale.y = Math.max(0.001, rise)
     }
+    // two real lights ride along with the arches nearest to the train, so the light runs over its roof and sides
+    lamps.current.forEach((l, i) => {
+      if (!l) return
+      l.position.x = (i === 0 ? ARCH_STEP / 2 : -ARCH_STEP / 2) + ARCH_STEP / 2 - (w.way % ARCH_STEP)
+      l.color.copy(archMat.color)
+      l.intensity = rise * mix(5, 9, lit) * Math.max(0, Math.cos((l.position.x / ARCH_STEP) * (Math.PI / 2)))
+    })
     if (key.current) key.current.intensity = mix(2.6, 2.1, lit)
     if (rim.current) rim.current.intensity = mix(0.7, 1.5, lit)
     if (sky.current) sky.current.intensity = mix(1.5, 0.75, lit)
@@ -214,11 +251,13 @@ function Stage({ spec, paint, accent, view, shot, dark, insets, still }: Props &
     night.value = lit * 0.5
     trainSpill.opacity = lit * 0.26
     glowMat.opacity = mix(0.3, 1, lit)
-    beamMat.opacity = lit * 0.34
+    poolMat.opacity = lit * 0.4
+    beamMat.uniforms.uPower.value = lit * 0.34
     shadowMat.opacity = mix(0.55, 0.8, lit)
 
     // --- trains
     let ahead: { x: number; half: number } | null = null
+    let arriving: Motion | null = null
     const gone = new Set<number>()
     for (const a of cast) {
       const half = trainLength(a.spec) / 2
@@ -236,10 +275,11 @@ function Stage({ spec, paint, accent, view, shot, dark, insets, still }: Props &
       } else {
         m.t = Math.min(RUN_TIME, m.t + dt)
         m.x = -RUN * (1 - m.t / RUN_TIME) ** 3
+        arriving = m
       }
       if (ahead) m.x = Math.min(m.x, ahead.x - ahead.half - half - 1.2)
       ahead = { x: m.x, half }
-      for (const k of ['up', 'low']) groups.current.get(`${a.id}${k}`)?.position.setX(m.x)
+      for (const k of ['up', 'low']) groups.current.get(`${a.id}${k}`)?.position.set(m.x, Math.sin(w.time * 23) * 0.0022 * w.run, 0)
     }
     if (gone.size) {
       for (const id of gone) motions.current.delete(id)
@@ -297,6 +337,13 @@ function Stage({ spec, paint, accent, view, shot, dark, insets, still }: Props &
       ctl.target.copy(goal)
       cam.position.set(goal.x + dist * Math.cos(el) * Math.cos(az), goal.y + dist * Math.sin(el), goal.z + dist * Math.cos(el) * Math.sin(az))
       cam.lookAt(goal)
+      cam.position.y += (Math.sin(w.time * 31) + Math.sin(w.time * 19.3)) * 0.0022 * w.run
+    }
+    // speed widens the view
+    const fov = FOV + 5 * ease(w.run)
+    if (Math.abs(cam.fov - fov) > 0.01) {
+      cam.fov = fov
+      cam.updateProjectionMatrix()
     }
     const dist = cam.position.distanceTo(ctl.target)
     fog.near = dist + len * 0.5
@@ -305,23 +352,50 @@ function Stage({ spec, paint, accent, view, shot, dark, insets, still }: Props &
     // --- the letters stand behind the train, as wide as the picture allows
     const text = vehicleTitle(spec).big
     if (letters.text !== text) {
-      w.letters = still ? 0 : Math.max(0, w.letters - dt * 4)
-      if (w.letters <= 0) w.share = writeLetters(letters, text)
-    } else w.letters = Math.min(1, w.letters + dt * (still ? 99 : 1.1))
+      w.out = still ? 0 : Math.max(0, w.out - dt * 4)
+      if (w.out <= 0) {
+        w.share = writeLetters(letters, text)
+        w.reveal = 0
+      }
+    } else w.out = Math.min(1, w.out + dt * (still ? 99 : 3))
     const flat = new THREE.Vector3(ctl.target.x - cam.position.x, 0, ctl.target.z - cam.position.z).normalize()
     const back = 2.4 + Math.abs(flat.x) * len * 0.55
     const seen = 2 * (dist + back) * Math.tan((FOV * Math.PI) / 360)
-    const planeW = Math.min((seen * (size.width / size.height) * (freeW / size.width) * 0.9) / w.share.w, (seen * (freeH / size.height) * 0.46) / w.share.h / (320 / 1024))
-    const planeH = planeW * (320 / 1024)
-    const show = ease(w.letters)
-    letters.mat.color.copy(bg).lerp(w.tint, mix(0.34, 0.5, lit))
-    letters.mat.opacity = show
+    // the letters must not grow out of the top of the picture
+    const foot = new THREE.Vector3(ctl.target.x + flat.x * back, FLOOR, ctl.target.z + flat.z * back).project(cam).y
+    const room = Math.max(seen * 0.12, (1 - 32 / size.height - foot) * (dist + back) * Math.tan((cam.fov * Math.PI) / 360) * 0.95)
+    const planeW = Math.min(room / w.share.h / (LETTERS_H / LETTERS_W), (seen * (size.width / size.height) * (freeW / size.width) * 0.9) / w.share.w, (seen * (freeH / size.height) * 0.46) / w.share.h / (LETTERS_H / LETTERS_W))
+    const planeH = planeW * (LETTERS_H / LETTERS_W)
+    // the train switches the letters on: the light follows its head across the picture
+    if (letters.text === text) {
+      if (still) w.reveal = 2
+      else if (arriving) {
+        const head = new THREE.Vector3(arriving.x + len / 2, FLOOR, 0)
+        const a = head.clone().project(cam)
+        const b = head.setX(head.x + 0.5).project(cam)
+        const from = b.x >= a.x ? 1 : -1
+        letters.mat.uniforms.uFrom.value = from
+        const half = (planeW * w.share.w) / (seen * (size.width / size.height))
+        const mid = -w.ins.right / size.width
+        const at = a.z < 1 ? ((a.x - mid) * from + half) / (2 * half) : 0
+        // it never runs back, and once the train stands it goes on to the end by itself
+        const done = arriving.t / RUN_TIME
+        w.reveal = Math.max(w.reveal, Math.min(1, at), done > 0.6 ? w.reveal + dt * 0.9 : 0)
+      }
+    }
+    const lu = letters.mat.uniforms
+    lu.uReveal.value = w.reveal
+    lu.uTime.value = w.time
+    lu.uLit.value = lit
+    lu.uOut.value = ease(w.out)
+    lu.uBg.value.copy(bg)
+    lu.uTint.value.copy(w.tint)
     for (const m of [lettersMesh.current, lettersLow.current]) {
       if (!m) continue
-      m.position.set(ctl.target.x + flat.x * back, FLOOR + (planeH / 2 - (12 / 320) * planeH - (1 - show) * planeH * 0.25), ctl.target.z + flat.z * back)
+      m.position.set(ctl.target.x + flat.x * back, FLOOR + planeH * (0.5 - LETTERS_BASE / LETTERS_H), ctl.target.z + flat.z * back)
       m.scale.set(planeW, planeH, 1)
       m.rotation.y = Math.atan2(-flat.x, -flat.z)
-      m.visible = show > 0.01
+      m.visible = w.out > 0.01
     }
     if (halo.current) {
       const m = halo.current
@@ -330,8 +404,13 @@ function Stage({ spec, paint, accent, view, shot, dark, insets, still }: Props &
       m.rotation.y = Math.atan2(-flat.x, -flat.z)
     }
     haloMat.color.copy(w.tint)
-    haloMat.opacity = lit * 0.2
+    haloMat.opacity = lit * mix(0.05, 0.2, Math.min(1, w.reveal))
   })
+
+  const moving = (kind: 'sleepers' | 'arches', g: THREE.Group | null) => {
+    if (g) rows.current[kind].add(g)
+    else rows.current[kind].clear()
+  }
 
   const trains = (level: 'up' | 'low') =>
     cast.map((a) => (
@@ -352,6 +431,17 @@ function Stage({ spec, paint, accent, view, shot, dark, insets, still }: Props &
       <hemisphereLight ref={sky} args={['#e9f0ff', '#8f939c', 1]} />
       <directionalLight ref={key} position={[5, 9, 7]} color="#fff3e0" />
       <directionalLight ref={rim} position={[-7, 4, -6]} color="#9db8ff" />
+      {[0, 1].map((i) => (
+        <pointLight
+          key={i}
+          ref={(l) => {
+            lamps.current[i] = l
+          }}
+          position={[0, FLOOR + ARCH_H - 0.1, 0.45]}
+          distance={5}
+          intensity={0}
+        />
+      ))}
       <Environment resolution={128} frames={1}>
         <color attach="background" args={['#20252d']} />
         {[-6, -2, 2, 6].map((x) => (
@@ -362,7 +452,7 @@ function Stage({ spec, paint, accent, view, shot, dark, insets, still }: Props &
       </Environment>
 
       {trains('up')}
-      <Track accent={accent} />
+      <Track accent={accent} moving={moving} />
       {/* after the floor (-1), or the floor would lie over them up to the horizon */}
       <mesh ref={halo} geometry={plane} material={haloMat} renderOrder={0} />
       <mesh ref={lettersMesh} geometry={plane} material={letters.mat} renderOrder={1} />
@@ -370,13 +460,12 @@ function Stage({ spec, paint, accent, view, shot, dark, insets, still }: Props &
       {/* the same once more upside down under a floor that lets a little of it through: a polished floor for the price of a second drawing */}
       <group position={[0, FLOOR * 2, 0]} scale={[1, -1, 1]}>
         {trains('low')}
-        <Track accent={accent} />
+        <Track accent={accent} moving={moving} mirror />
         <mesh ref={lettersLow} geometry={plane} material={letters.mat} renderOrder={-3} />
       </group>
       <mesh position={[0, FLOOR, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={-1}>
         <planeGeometry args={[400, 400]} />
-        {/* unlit and not tone mapped, so in the haze it becomes exactly the background; no depth, so the glow behind the train lies on it */}
-        <meshBasicMaterial ref={floor} transparent toneMapped={false} depthWrite={false} />
+        <primitive object={floor.mat} attach="material" />
       </mesh>
 
       <OrbitControls
