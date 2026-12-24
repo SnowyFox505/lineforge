@@ -12,6 +12,8 @@ import { layoutLines } from '../plan/layout'
 import { cleanPolyline, extendEnds, resample, roundPolyline, smooth01 } from './curves'
 import type { P } from './curves'
 import { groundHeight, LAND_Y } from './heights'
+import { worldToGroup } from './metroAccess'
+import { inCutting } from './trenchCover'
 
 export type { P }
 
@@ -183,6 +185,8 @@ export interface Network3D {
   stations: Record<string, StationNet>
   /** terrain height including trenches and pits for lowered tracks / platforms */
   groundAt: (x: number, z: number) => number
+  /** the ground before any cutting was dug */
+  uncarved: (x: number, z: number) => number
   /** applies the trenches and pits to a terrain height */
   carve: (x: number, z: number, h: number) => number
   /**
@@ -822,7 +826,20 @@ export function separateCrossings(lines: LineNet[]) {
       else grid.set(k, [{ li, j }])
     }
   })
-  const inZone = (ln: LineNet, d: number) => ln.stops.some((s) => Math.abs(d - s.d) < s.half + s.taper + 3) || ln.through.some((s) => Math.abs(d - s.d) < s.half + s.taper + 3)
+  /** Free track from here to the next platform on either side; nothing on the platform itself, which keeps its height */
+  const room = (ln: LineNet, d: number) => {
+    let back = Infinity
+    let ahead = Infinity
+    for (const p of [...ln.stops, ...ln.through]) {
+      if (Math.abs(d - p.d) < p.half + 0.5) return null
+      if (p.d < d) back = Math.min(back, d - p.d - p.half - 0.5)
+      else ahead = Math.min(ahead, p.d - p.half - 0.5 - d)
+    }
+    return { back, ahead }
+  }
+  /** Both lines call at the same platforms close by: that is the junction in front of the station */
+  const throat = (la: LineNet, da: number, lb: LineNet, db: number) =>
+    [...la.stops, ...la.through].some((p) => Math.abs(da - p.d) < p.half + p.taper + 3 && [...lb.stops, ...lb.through].some((q) => q.stationId === p.stationId && Math.abs(db - q.d) < q.half + q.taper + 3))
   /** Do the two lines run side by side (close and parallel) within about 10 units of these samples? Then they part or join here. */
   const runBeside = (la: LineNet, j: number, lb: LineNet, k: number) => {
     for (let p = -25; p <= 25; p += 2) {
@@ -836,11 +853,10 @@ export function separateCrossings(lines: LineNet[]) {
     }
     return false
   }
-  type Event = { a: number; b: number; da: number; db: number; sin: number }
+  type Event = { a: number; b: number; da: number; db: number; sin: number; gap: number }
   const events: Event[] = []
   lines.forEach((la, a) => {
     for (let j = 0; j < la.n; j++) {
-      if (inZone(la, la.cum[j])) continue
       const gx = Math.floor(la.cx[j] / cellSize)
       const gz = Math.floor(la.cz[j] / cellSize)
       for (let ox = -1; ox <= 1; ox++) {
@@ -848,44 +864,64 @@ export function separateCrossings(lines: LineNet[]) {
           for (const o of grid.get(`${gx + ox},${gz + oz}`) ?? []) {
             if (o.li <= a) continue
             const lb = lines[o.li]
-            if (Math.hypot(lb.cx[o.j] - la.cx[j], lb.cz[o.j] - la.cz[j]) > R) continue
+            const gap = Math.hypot(lb.cx[o.j] - la.cx[j], lb.cz[o.j] - la.cz[j])
+            if (gap > R) continue
             const dot = Math.abs(la.tx[j] * lb.tx[o.j] + la.tz[j] * lb.tz[o.j])
             if (dot > 0.9) continue // running side by side, not crossing
-            if (inZone(lb, lb.cum[o.j])) continue
+            if (throat(la, la.cum[j], lb, lb.cum[o.j])) continue
             const prev = events.find((e) => e.a === a && e.b === o.li && Math.abs(e.da - la.cum[j]) < 8)
             // two lines that run side by side a little further on (or back) only part or join here: no crossing
-            if (!prev && !runBeside(la, j, lb, o.j)) events.push({ a, b: o.li, da: la.cum[j], db: lb.cum[o.j], sin: Math.sqrt(1 - dot * dot) })
+            if (!prev && !runBeside(la, j, lb, o.j)) events.push({ a, b: o.li, da: la.cum[j], db: lb.cum[o.j], sin: Math.sqrt(1 - dot * dot), gap })
+            // the crossing is where the two come closest
+            else if (prev && gap < prev.gap) Object.assign(prev, { da: la.cum[j], db: lb.cum[o.j], sin: Math.sqrt(1 - dot * dot), gap })
           }
         }
       }
     }
   })
-  const bumps = lines.map(() => [] as { d: number; h: number; flat: number }[])
-  for (const e of events) {
-    const A = lines[e.a]
-    const B = lines[e.b]
-    const ja = A.cum.findIndex((d) => d >= e.da)
-    const jb = B.cum.findIndex((d) => d >= e.db)
-    const liftA = A.cy[Math.max(0, ja)]
-    const liftB = B.cy[Math.max(0, jb)]
-    if (Math.abs(liftA - liftB) >= LEVEL_H * 0.8) continue
-    const upperIsB = liftB >= liftA
-    const lower = upperIsB ? liftA : liftB
-    // the crossing zone must cover the width of the other line's beds along this line
-    const flat = Math.min(6, Math.max(2.2, 1.7 / Math.max(0.3, e.sin)))
-    if (upperIsB) bumps[e.b].push({ d: e.db, h: lower + LEVEL_H, flat })
-    else bumps[e.a].push({ d: e.da, h: lower + LEVEL_H, flat })
-  }
-  lines.forEach((ln, li) => {
-    if (!bumps[li].length) return
-    for (const bump of bumps[li]) {
-      for (let j = 0; j < ln.n; j++) {
-        const dd = Math.abs(ln.cum[j] - bump.d)
-        const wgt = smooth01(1 - Math.min(1, Math.max(0, (dd - bump.flat) / RAMP_PER_LEVEL)))
-        // the track rises towards the bump height from where it runs (a line in a tunnel stays down away from the crossing)
-        ln.cy[j] += Math.max(0, bump.h - ln.cy[j]) * wgt
-      }
+  const moved = new Set<LineNet>()
+  /** Leads a line up (or down) to the height `h` at `d`, with ramps that end before the next platform; false = no room */
+  const lead = (ln: LineNet, d: number, h: number, flat: number, run: number) => {
+    const free = room(ln, d)
+    if (!free) return false
+    const back = Math.min(run, free.back - flat)
+    const ahead = Math.min(run, free.ahead - flat)
+    if (Math.min(back, ahead) < run * 0.4) return false
+    const up = h > ln.cy[Math.max(0, ln.cum.findIndex((c) => c >= d))]
+    for (let j = 0; j < ln.n; j++) {
+      const dd = ln.cum[j] - d
+      const wgt = smooth01(1 - Math.min(1, Math.max(0, (Math.abs(dd) - flat) / (dd < 0 ? back : ahead))))
+      const step = h - ln.cy[j]
+      // the track only ever moves towards the crossing height from where it runs
+      ln.cy[j] += (up ? Math.max(0, step) : Math.min(0, step)) * wgt
     }
+    moved.add(ln)
+    return true
+  }
+  // one after the other, and again: a line that made way may now meet a third one
+  for (let pass = 0; pass < 4; pass++) {
+    let again = false
+    for (const e of events) {
+      const at = (ln: LineNet, d: number) => ln.cy[Math.max(0, ln.cum.findIndex((c) => c >= d))]
+      const upperIsB = at(lines[e.b], e.db) >= at(lines[e.a], e.da)
+      const [up, du, low, dl] = upperIsB ? [lines[e.b], e.db, lines[e.a], e.da] : [lines[e.a], e.da, lines[e.b], e.db]
+      const yu = at(up, du)
+      const yl = at(low, dl)
+      // under the ground a tunnel dives below the other one instead of coming up for it
+      const tunnel = yl <= UG_COVER
+      const need = tunnel ? UG_STEP : LEVEL_H
+      if (yu - yl >= need * 0.8) continue
+      // the crossing zone must cover the width of the other line's beds along this line
+      const flat = Math.min(6, Math.max(2.2, 1.7 / Math.max(0.3, e.sin)))
+      const run = Math.max(4, RAMP_PER_LEVEL * Math.min(1, need / LEVEL_H))
+      const down = () => lead(low, dl, yu - need, flat, run)
+      const lift = () => lead(up, du, yl + need, flat, run)
+      if (tunnel ? down() || lift() : lift() || lead(low, dl, yl + need, flat, run)) again = true
+    }
+    if (!again) break
+  }
+  lines.forEach((ln) => {
+    if (!moved.has(ln)) return
     for (let j = 0; j < ln.n; j++) {
       const a = Math.max(0, j - 1)
       const b = Math.min(ln.n - 1, j + 1)
@@ -1565,51 +1601,51 @@ export function buildNetwork3D(doc: CityDoc): Network3D {
   }
 
   // ---- lowered tracks and platforms are cut into the terrain -------------------------------
-  const trench: { x: number; z: number; y: number }[] = []
-  for (const ln of lines) for (let j = 0; j < ln.n; j++) if (ln.cy[j] < -0.15 && ln.cy[j] > UG_COVER) trench.push({ x: ln.cx[j], z: ln.cz[j], y: ln.cy[j] })
-  const pits: { ox: number; oz: number; ax: number; az: number; halfL: number; halfW: number; y: number }[] = []
+  const trench: { x: number; z: number; y: number; ln: LineNet }[] = []
+  for (const ln of lines) for (let j = 0; j < ln.n; j++) if (inCutting(ln, j)) trench.push({ x: ln.cx[j], z: ln.cz[j], y: ln.cy[j], ln })
+  const pits: { g: StationGroup; halfL: number; halfW: number; y: number }[] = []
   for (const sn of Object.values(stations)) {
     for (const g of sn.groups) {
-      if (g.lift < -0.15 && g.lift > UG_COVER) pits.push({ ox: g.ox, oz: g.oz, ax: g.ax, az: g.az, halfL: g.layout.length / 2 + 1.6 * RAIL, halfW: g.layout.halfWidth + 1.3 * RAIL, y: g.lift })
+      if (g.lift < -0.15 && g.lift > UG_COVER) pits.push({ g, halfL: g.layout.length / 2 + 1.6 * RAIL, halfW: g.layout.halfWidth + 1.3 * RAIL, y: g.lift })
     }
   }
   const cell = 3
-  const th = new Map<string, { x: number; z: number; y: number }[]>()
+  const th = new Map<string, typeof trench>()
   for (const p of trench) {
     const k = `${Math.floor(p.x / cell)},${Math.floor(p.z / cell)}`
     const l = th.get(k)
     if (l) l.push(p)
     else th.set(k, [p])
   }
+  /** the closest sample of every line in a cutting nearby */
+  const cuttings = (x: number, z: number) => {
+    const best = new Map<LineNet, { d: number; y: number }>()
+    const gx = Math.floor(x / cell)
+    const gz = Math.floor(z / cell)
+    for (let ox = -1; ox <= 1; ox++) {
+      for (let oz = -1; oz <= 1; oz++) {
+        for (const p of th.get(`${gx + ox},${gz + oz}`) ?? []) {
+          const d = Math.hypot(p.x - x, p.z - z)
+          if (d < (best.get(p.ln)?.d ?? Infinity)) best.set(p.ln, { d, y: p.y })
+        }
+      }
+    }
+    return best.values()
+  }
+  // a shallow ramp is dug out less deep, so the ground meets the track where it comes up
+  const floorAt = (y: number) => LAND_Y + y - Math.min(0.12, -y * 0.8)
   const carve = (x: number, z: number, h: number) => {
     let out = h
     if (th.size) {
-      const gx = Math.floor(x / cell)
-      const gz = Math.floor(z / cell)
-      let bestD = Infinity
-      let bestY = 0
-      for (let ox = -1; ox <= 1; ox++) {
-        for (let oz = -1; oz <= 1; oz++) {
-          for (const p of th.get(`${gx + ox},${gz + oz}`) ?? []) {
-            const d = Math.hypot(p.x - x, p.z - z)
-            if (d < bestD) {
-              bestD = d
-              bestY = p.y
-            }
-          }
-        }
-      }
-      if (bestD < 2.7) {
-        const w = bestD <= 1.0 ? 1 : 1 - smooth01((bestD - 1.0) / 0.8)
-        const target = LAND_Y + bestY - 0.12
+      for (const p of cuttings(x, z)) {
+        if (p.d >= 1.8) continue
+        const w = p.d <= 1.0 ? 1 : 1 - smooth01((p.d - 1.0) / 0.8)
+        const target = floorAt(p.y)
         if (target < h) out = Math.min(out, h + (target - h) * w)
       }
     }
     for (const pit of pits) {
-      const dx = x - pit.ox
-      const dz = z - pit.oz
-      const u = dx * pit.ax + dz * pit.az
-      const v = -dx * pit.az + dz * pit.ax
+      const { u, v } = worldToGroup(pit.g, x, z)
       const dist = Math.max(Math.abs(u) - pit.halfL, Math.abs(v) - pit.halfW)
       if (dist < 1.2) {
         const w = dist <= 0 ? 1 : 1 - smooth01(dist / 1.2)
@@ -1619,7 +1655,16 @@ export function buildNetwork3D(doc: CityDoc): Network3D {
     }
     return out
   }
-  const groundCarved = (x: number, z: number) => carve(x, z, groundAt(x, z))
+  // what stands beside a cutting stands on the ground behind the walls (`buildCover`), not in the hollow under it
+  const groundCarved = (x: number, z: number) => {
+    const inside =
+      [...cuttings(x, z)].some((p) => p.d < 0.45) ||
+      pits.some((p) => {
+        const { u, v } = worldToGroup(p.g, x, z)
+        return Math.abs(u) < p.halfL && Math.abs(v) < p.halfW
+      })
+    return inside ? carve(x, z, groundAt(x, z)) : groundAt(x, z)
+  }
 
   // all track samples, for keeping pillars off the rails
   const tcell = 2
@@ -1684,5 +1729,5 @@ export function buildNetwork3D(doc: CityDoc): Network3D {
     return smooth01((d - CLEAR_NEAR) / (CLEAR_FAR - CLEAR_NEAR))
   }
 
-  return { lines, stations, groundAt: groundCarved, carve, trackBelow, railClearance, field }
+  return { lines, stations, groundAt: groundCarved, uncarved: groundAt, carve, trackBelow, railClearance, field }
 }

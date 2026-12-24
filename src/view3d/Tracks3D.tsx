@@ -4,6 +4,8 @@ import * as THREE from 'three'
 import { RAIL, TRAM } from '../model/scale'
 import { LAND_Y, RAIL_Y, TRAM_ROAD_TOP } from './heights'
 import { UG_COVER } from '../model/profiles'
+import { groupToWorld } from './metroAccess'
+import { inCutting, openCuttings, pitSize, WALL_OFF } from './trenchCover'
 import { windowsCompile } from './night'
 import { xrayCompile, xrayMaterial } from './xray'
 import type { XrayKind } from './xray'
@@ -415,21 +417,66 @@ export function addDeck(b: Bufs, net: Network3D, ln: LineNet, d0: number, d1: nu
 }
 
 /** Retaining walls along both sides of the stretches that run below ground level. */
-function addTrenchWalls(b: Bufs, ln: LineNet) {
+function addTrenchWalls(b: Bufs, ln: LineNet, { onTrack, inPit }: ReturnType<typeof openCuttings>, over: { x: number; y: number; z: number }[]) {
   // a tram only sits a hair below its street: no retaining walls
   if (ln.line.operator === 'tram') return
   const top = LAND_Y + 0.04
   for (let j = 0; j < ln.n - 1; j++) {
+    // the face of the tunnel mouth, from the ceiling of the tunnel up to the grass
+    const k = ln.cy[j] > UG_COVER ? j : j + 1
+    if (ln.cy[j] > UG_COVER !== ln.cy[j + 1] > UG_COVER && !inPit(ln.cx[k], ln.cz[k])) {
+      const low = RAIL_Y + ln.cy[k] + 0.95 * RAIL
+      b.trench.push(matrixAt(ln.cx[k], (low + top) / 2, ln.cz[k], Math.atan2(-ln.tz[k], ln.tx[k]), 0.12, top - low, 2 * WALL_OFF + 0.14))
+    }
     const ya = LAND_Y + ln.cy[j] - 0.12
     const yb = LAND_Y + ln.cy[j + 1] - 0.12
     const y0 = Math.min(ya, yb)
     const h = top - y0
     if (h < 0.2 || ln.cy[j] <= UG_COVER || ln.cy[j + 1] <= UG_COVER) continue
     for (const sgn of [-1, 1]) {
-      const o = 0.95 * RAIL * sgn
+      const o = WALL_OFF * sgn
+      // where two cuttings run into each other no wall stands in the other one's track
+      const [mx, mz] = [(ln.cx[j] + ln.cx[j + 1]) / 2 - ln.tz[j] * o, (ln.cz[j] + ln.cz[j + 1]) / 2 + ln.tx[j] * o]
+      if (onTrack(mx, mz, 0.06) || (inPit(ln.cx[j] - ln.tz[j] * o, ln.cz[j] + ln.tx[j] * o) && inPit(ln.cx[j + 1] - ln.tz[j + 1] * o, ln.cz[j + 1] + ln.tx[j + 1] * o))) continue
+      // under a track that crosses the cutting the wall ends below its little bridge
+      const bridge = over.find((p) => Math.hypot(p.x - mx, p.z - mz) < 0.42)
+      const wall = bridge ? RAIL_Y + bridge.y - 0.1 - y0 : h
+      if (wall < 0.05) continue
       b.trench.push(
-        boxAlong3(ln.cx[j] - ln.tz[j] * o, 0, ln.cz[j] + ln.tx[j] * o, ln.cx[j + 1] - ln.tz[j + 1] * o, 0, ln.cz[j + 1] + ln.tx[j + 1] * o, 0.14, h, y0, 0.08),
+        boxAlong3(ln.cx[j] - ln.tz[j] * o, 0, ln.cz[j] + ln.tx[j] * o, ln.cx[j + 1] - ln.tz[j + 1] * o, 0, ln.cz[j + 1] + ln.tx[j + 1] * o, 0.14, wall, y0, 0.08),
       )
+    }
+  }
+}
+
+/** Little bridges where a track on the ground crosses an open cutting; returns the places */
+function addCuttingBridges(b: Bufs, lines: LineNet[], { onTrack }: ReturnType<typeof openCuttings>) {
+  const over: { x: number; y: number; z: number }[] = []
+  for (const ln of lines) {
+    for (let j = 0; j < ln.n - 1; j++) {
+      if (inCutting(ln, j) || inCutting(ln, j + 1) || ln.cy[j] <= UG_COVER || ln.cy[j] >= 0.35) continue
+      const near = [-0.5, 0, 0.5].some((o) => onTrack(ln.cx[j] - ln.tz[j] * o * RAIL, ln.cz[j] + ln.tx[j] * o * RAIL, 0))
+      if (!near) continue
+      over.push({ x: ln.cx[j], y: ln.cy[j], z: ln.cz[j] })
+      b.girders.push(boxAlong3(ln.cx[j], ln.cy[j], ln.cz[j], ln.cx[j + 1], ln.cy[j + 1], ln.cz[j + 1], 1.25 * RAIL, 0.07, RAIL_Y - 0.1, 0.5))
+    }
+  }
+  return over
+}
+
+/** The two ends of a lowered station: a wall across the pit, open where the tracks come in. */
+function addPitEnds(b: Bufs, { pits, onTrack }: ReturnType<typeof openCuttings>) {
+  for (const g of pits) {
+    const { L, W } = pitSize(g)
+    const n = Math.ceil((2 * W) / 0.1)
+    const [y0, y1] = [LAND_Y + g.lift - 0.12, LAND_Y + 0.04]
+    for (const end of [-1, 1]) {
+      for (let i = 0; i < n; i++) {
+        const p = groupToWorld(g, L * end, -W + (2 * W * (i + 0.5)) / n)
+        const q = groupToWorld(g, (L + 0.15) * end, -W + (2 * W * (i + 0.5)) / n)
+        if (onTrack(p.x, p.z, 0.04) || onTrack(q.x, q.z, 0.04)) continue
+        b.trench.push(matrixAt(p.x, (y0 + y1) / 2, p.z, Math.atan2(-p.dz, p.dx), 0.1, y1 - y0, (2 * W) / n + 0.004))
+      }
     }
   }
 }
@@ -455,6 +502,9 @@ export default function Tracks3D({ net }: { net: Network3D }) {
   const data = useMemo(() => {
     const b = emptyBufs()
     const onTrack = deepTracks(net.lines)
+    const cuttings = openCuttings(net)
+    addPitEnds(b, cuttings)
+    const over = addCuttingBridges(b, net.lines, cuttings)
     for (const ln of net.lines) {
       if (ln.line.operator === 'tram') {
         addRoad(b, ln)
@@ -478,7 +528,7 @@ export default function Tracks3D({ net }: { net: Network3D }) {
         else addDeck(b, net, ln, run.d0, run.d1)
       }
       addTunnel(b, ln, onTrack)
-      addTrenchWalls(b, ln)
+      addTrenchWalls(b, ln, cuttings, over)
     }
     return b
   }, [net])

@@ -360,7 +360,7 @@ export default function StationEditor3D() {
       {id && st && design && layout && (
         <motion.div className="absolute inset-0 z-50 flex flex-col bg-ink" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
           <div className="relative min-h-0 flex-1" style={{ background: 'radial-gradient(ellipse at 50% 40%, #1d2c3d 0%, #0a1017 60%, #06080c 100%)' }}>
-            <Canvas camera={{ position: [dist * 0.55, dist * 0.42, dist * 0.8], fov: 40, near: 0.1, far: 400 }} gl={{ antialias: true, alpha: true }} dpr={[1, 2]}>
+            <Canvas resize={{ offsetSize: true }} camera={{ position: [dist * 0.55, dist * 0.42, dist * 0.8], fov: 40, near: 0.1, far: 400 }} gl={{ antialias: true, alpha: true }} dpr={[1, 2]}>
               <hemisphereLight args={['#cfe2ff', '#2a4a3c', 1.5]} />
               <directionalLight position={[10, 16, 8]} intensity={2.2} color="#fff0d9" />
               <directionalLight position={[-8, 8, -10]} intensity={0.4} color="#7aa8ff" />

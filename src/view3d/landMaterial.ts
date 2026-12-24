@@ -79,6 +79,15 @@ export const landMaterial = {
   customProgramCacheKey: () => 'lf-land',
 }
 
+/** The strips of grass behind the walls of a cutting: gone in the underground view, two layers of glass would look darker than one */
+export const coverMaterial = {
+  onBeforeCompile: (shader: THREE.WebGLProgramParametersWithUniforms) => {
+    landMaterial.onBeforeCompile(shader)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', 'if (uXrSee > 0.5) discard;\n#include <map_fragment>')
+  },
+  customProgramCacheKey: () => 'lf-cover',
+}
+
 /** Water: small moving waves, the sky mirrored at a flat angle, glints of the sun. */
 export const waterMaterial = {
   onBeforeCompile: (shader: THREE.WebGLProgramParametersWithUniforms) => {

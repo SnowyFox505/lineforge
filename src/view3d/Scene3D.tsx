@@ -6,7 +6,8 @@ import ShrinkOverlay from './ShrinkOverlay'
 import { loadView, saveCamView } from '../ui/viewMemory'
 import * as THREE from 'three'
 import { paintGround } from './ground3d'
-import { landMaterial, waterMaterial } from './landMaterial'
+import { coverMaterial, landMaterial, waterMaterial } from './landMaterial'
+import { buildCover } from './trenchCover'
 import { makeSampler } from '../model/terrainField'
 import type { CityDoc } from '../model/types'
 import { useEditor } from '../store/editorStore'
@@ -175,6 +176,16 @@ function Terrain({ doc, net }: { doc: CityDoc; net: Network3D }) {
     [mountains, net],
   )
   const { geo, skirt, heightAt } = useMemo(() => buildTerrain(doc, net.field, net.carve, rise), [doc.size, net.field, net.carve, rise]) // eslint-disable-line react-hooks/exhaustive-deps
+  // the grass right behind the retaining walls: the ground mesh is hollowed out wider than the cutting
+  const cover = useMemo(() => {
+    const pos = buildCover(net, (x, z) => net.uncarved(x, z) + rise(x + doc.size / 2, z + doc.size / 2, x, z))
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array((pos.length / 3) * 2).map((_, i) => (i % 2 ? 0.5 - pos[((i - 1) / 2) * 3 + 2] / doc.size : pos[(i / 2) * 3] / doc.size + 0.5)), 2))
+    g.computeVertexNormals()
+    return g
+  }, [doc.size, net, rise])
+  useEffect(() => () => cover.dispose(), [cover])
   const tex = useMemo(() => buildTexture(doc), [doc.terrain, doc.zoneGrid, doc.zones, doc.size]) // eslint-disable-line react-hooks/exhaustive-deps
   // a big picture: give its memory back when the ground is painted anew
   useEffect(() => () => tex.dispose(), [tex])
@@ -185,6 +196,9 @@ function Terrain({ doc, net }: { doc: CityDoc; net: Network3D }) {
     <group userData={{ noShadow: true }}>
       <mesh geometry={geo} receiveShadow userData={{ glass: 0 }}>
         <meshStandardMaterial map={tex} color="#ffffff" roughness={0.95} metalness={0} {...landMaterial} />
+      </mesh>
+      <mesh geometry={cover} receiveShadow userData={{ glass: 0 }}>
+        <meshStandardMaterial map={tex} color="#ffffff" roughness={0.95} metalness={0} {...coverMaterial} />
       </mesh>
       <mesh geometry={skirt} userData={{ glass: 0 }}>
         <meshStandardMaterial vertexColors roughness={1} side={THREE.DoubleSide} {...xrayMaterial('ghost')} />
@@ -348,7 +362,7 @@ export default function Scene3D() {
 
   return (
     <div className={`absolute inset-0 ${editId ? 'invisible' : ''}`} style={{ background: 'radial-gradient(ellipse at 50% 38%, #1a2a3a 0%, #0a1017 55%, #06080c 100%)' }}>
-      <Canvas shadows="percentage" frameloop={editId ? 'never' : 'always'} camera={{ position: cam.position, fov: 42, near: 1, far: Math.max(600, doc.size * 4) }} gl={{ alpha: true, antialias: true, powerPreference: 'high-performance', toneMapping: THREE.NeutralToneMapping }} dpr={[1, 2]} performance={{ min: 0.55 }}>
+      <Canvas resize={{ offsetSize: true }} shadows="percentage" frameloop={editId ? 'never' : 'always'} camera={{ position: cam.position, fov: 42, near: 1, far: Math.max(600, doc.size * 4) }} gl={{ alpha: true, antialias: true, powerPreference: 'high-performance', toneMapping: THREE.NeutralToneMapping }} dpr={[1, 2]} performance={{ min: 0.55 }}>
         {/* while the camera moves the picture is drawn at a lower resolution, and sharp again once it rests */}
         <AdaptiveDpr />
         {/* sky, sun, moon, stars and light follow the game time */}

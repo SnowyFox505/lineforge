@@ -50,6 +50,9 @@ Details in `docs/stations-and-pois.md` (read it before changing station types, s
 ### Ways down to the metro
 `view3d/metroAccess.ts` (pure, cached per network, tested) plans them for every station with underground platforms: `Mouth` (stairs on the pavement next to a street of `streetGraphOf`, a small square where there is no street, in front of the terminal at an airport, or on a platform of the surface station), `Hall` (concourse over an end of the platforms) and `Flight` (stairs and passages). `MetroAccess3D.tsx` draws them; `useGroundHoles` opens the ground above the stairs (two data textures read by `landMaterial`, two openings per cell), `StationBuilding` `holes` opens the platforms, `ends` (`boxEnds`) closes the station box round the tunnels. `freeLots` keeps houses and trees off. The station editor shows the same through `straightAccess` (bends straightened). Levels: `stationLevels` (underground stations split crossing lines over two levels by themselves), all of them stay below ground (`UG_LIFT` - n * `UG_STEP`).
 
+### Cuttings and crossings
+Where a railway line runs lower than the grass but above `UG_COVER` it lies in an open cutting (`inCutting` in `view3d/trenchCover.ts`). The ground mesh is coarse, so `net.carve` hollows it out wider than the walls stand; `buildCover` lays the grass back up to the walls (same material and texture as the ground) and closes the first metres of a tunnel. `net.groundAt` is the ground as you see it (use it for anything that stands on it), `net.uncarved` the ground before digging. Walls, tunnel fronts, ends of lowered stations and the little bridges over cuttings are in `Tracks3D.tsx`. `separateCrossings` leads crossing lines over each other: tunnels dive down by `UG_STEP`, everything else climbs by `LEVEL_H`, never on a platform, repeated until nobody is in the way. `trackGround.test.ts` checks all this on made-up cities.
+
 ### Airports
 `model/airport.ts` `airportLayout` grows with the painted area (up to 4 runways of at most 34 cells, more piers, hangars, car park and garage for bigger areas); 2D (`terrainRender.ts`) and 3D (`view3d/Airport3D.tsx`) draw the same layout.
 
@@ -114,6 +117,7 @@ The game has a version (`package.json` `version`, shown as "Beta x.y.z" in the m
 
 ## Gotchas
 
+- An installed iOS app can get a page that is too short by the status bar: `ui/appHeight.ts` sets `--app-h` then, and `index.css` stretches every `.fixed.inset-0` layer (use these two classes for full-screen layers). Every `<Canvas>` needs `resize={{ offsetSize: true }}`, otherwise it measures itself during the zoom of a screen change and stays too small.
 - On Windows, write Python patch scripts to files (heredocs with mixed quotes break) and open files with `encoding='utf-8'`.
 - The dev server may reload several times after edits in the 3D code (circular import `Tracks3D` / `vehicles3d`); modules can then exist twice, so read the clock through `window.__gt`, not through an own import.
 - Headless browser tests (puppeteer scripts in the session scratchpad) need the LoadingScreen hidden (`div[role=status]{display:none!important}`), otherwise it swallows pointer events.

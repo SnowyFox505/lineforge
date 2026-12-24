@@ -496,7 +496,7 @@ function Stage({ spec, paint, accent, view, shot, dark, ride, insets, still }: P
 /** The stage of the vehicle gallery: trains come in out of the dark, stop on a polished floor and leave again. */
 export default function Showroom3D(props: Props & { accent: string }) {
   return (
-    <Canvas camera={{ position: [9, 3, 9], fov: FOV, near: 0.1, far: 300 }} gl={{ antialias: true, toneMapping: THREE.NeutralToneMapping }} dpr={[1, 2]} style={{ touchAction: 'none' }}>
+    <Canvas resize={{ offsetSize: true }} camera={{ position: [9, 3, 9], fov: FOV, near: 0.1, far: 300 }} gl={{ antialias: true, toneMapping: THREE.NeutralToneMapping }} dpr={[1, 2]} style={{ touchAction: 'none' }}>
       <Stage {...props} />
     </Canvas>
   )

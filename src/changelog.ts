@@ -28,6 +28,31 @@ export interface Release {
  */
 export const RELEASES: Release[] = [
   {
+    version: '0.47.1',
+    date: '2026-12-24',
+    headline: 'Saubere Rampen, Tunnel und Kreuzungen',
+    changes: [
+      {
+        title: 'Gleise und Boden passen zusammen',
+        what: 'Behoben: Neben Rampen standen Mauern frei in der Wiese, und an flachen Stellen verschwanden Gleise unter dem Gras. Jetzt reicht der Boden bis an die Mauern, und jeder Tunnel hat einen richtigen Eingang.',
+        how: 'Gilt sofort in allen Städten, auch in alten. Du musst nichts neu bauen.',
+        benefit: 'Deine Strecken sehen auch aus der Nähe fertig aus.',
+      },
+      {
+        title: 'Linien kreuzen sich ohne Zusammenstoß',
+        what: 'Behoben: Kreuzten sich zwei Tunnel, kam einer davon fast an die Oberfläche und lief dort durch andere Gleise. Jetzt taucht er unter dem anderen hindurch. Auch nahe an Bahnhöfen weichen sich Linien aus, und über offene Einschnitte führen kleine Brücken.',
+        how: 'Passiert von selbst.',
+        benefit: 'Züge fahren nicht mehr durcheinander hindurch.',
+      },
+      {
+        title: 'Volle Bildschirmhöhe auf dem iPhone',
+        what: 'Behoben: Unten und rechts konnte ein dunkler Streifen bleiben.',
+        how: 'Die App vom Home-Bildschirm öffnen.',
+        benefit: 'Mehr Platz für deine Stadt.',
+      },
+    ],
+  },
+  {
     version: '0.47.0',
     date: '2026-12-24',
     headline: 'U-Bahnhöfe mit echten Wegen nach unten',
